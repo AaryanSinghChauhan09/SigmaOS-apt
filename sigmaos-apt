@@ -58,7 +58,7 @@ case "$ACTION" in
       exit 1
     fi
     info "Searching: $*"
-    apt-get search "$@" || { err "apt-get search failed"; exit 1; }
+    apt-cache search "$@" || { err "apt-cache search failed"; exit 1; }
     ;;
   update)
     info "Updating system"
