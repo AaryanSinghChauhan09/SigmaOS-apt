@@ -20,6 +20,27 @@ sigmaos-apt search <query>
 
 # Update system
 sigmaos-apt update
+
+# Show package info
+sigmaos-apt info <package>
+
+# List installed packages
+sigmaos-apt list [query]
+
+# Check system consistency
+sigmaos-apt check [package]
+
+# List package files
+sigmaos-apt files <package>
+
+# Clean package cache
+sigmaos-apt clean
+
+# Upgrade system
+sigmaos-apt upgrade
+
+# Remove unused dependencies
+sigmaos-apt autoremove
 ```
 
 ## Component Metadata
