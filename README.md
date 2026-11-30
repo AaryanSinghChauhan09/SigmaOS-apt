@@ -1,57 +1,32 @@
-# SigmaOS apt Wrapper
+# SigmaOS-apt
 
-> Part of [SigmaOS](https://github.com/AaryanSinghChauhan09) — a modular, rolling-release operating system.
+APT package manager wrapper for SigmaOS (Debian/Ubuntu systems).
 
-## Overview
+## Features
 
-SigmaOS-compatible wrapper for the Debian/Ubuntu apt-get package manager. Delegates to the system's apt-get while tracking installations in the SigmaOS solver database.
+- Delegates to the system's `apt-get` while tracking installations in SigmaOS state
+- Install, remove, search, update, info, list, check, files, clean, upgrade, autoremove
+- Package tracking with installation timestamps
+- JSON persistence at `$XDG_STATE_HOME/sigmaos/apt.json`
 
-## Usage
+## CLI
 
-```bash
-# Install a package
-sigmaos-apt install <package>
-
-# Remove a package
-sigmaos-apt remove <package>
-
-# Search for a package
-sigmaos-apt search <query>
-
-# Update system
-sigmaos-apt update
-
-# Show package info
-sigmaos-apt info <package>
-
-# List installed packages
-sigmaos-apt list [query]
-
-# Check system consistency
-sigmaos-apt check [package]
-
-# List package files
-sigmaos-apt files <package>
-
-# Clean package cache
-sigmaos-apt clean
-
-# Upgrade system
-sigmaos-apt upgrade
-
-# Remove unused dependencies
-sigmaos-apt autoremove
 ```
-
-## Component Metadata
-
-- `kind`: package_manager
-- `format`: source
-- `tier`: 1
-- `stability`: active
+sigmaos-apt install <package>...   Install packages
+sigmaos-apt remove <package>...    Remove packages
+sigmaos-apt search <query>         Search for packages
+sigmaos-apt update                 Update package lists
+sigmaos-apt info <package>         Show package info
+sigmaos-apt list [query]           List installed packages
+sigmaos-apt check [package]        Check system consistency
+sigmaos-apt files <package>        List package files
+sigmaos-apt clean                  Clean package cache
+sigmaos-apt upgrade                Upgrade system
+sigmaos-apt autoremove             Remove unused dependencies
+```
 
 ## See Also
 
-- [SigmaOS-ISO](https://github.com/AaryanSinghChauhan09/SigmaOS-ISO) — Main ISO build and installer
-- [SigmaOS-system-profile](https://github.com/AaryanSinghChauhan09/SigmaOS-system-profile) — Declarative system configuration
-- [SigmaOS-pkg-solver](https://github.com/AaryanSinghChauhan09/SigmaOS-pkg-solver) — Package solver
+- [SigmaOS-dnf](https://github.com/AaryanSinghChauhan09/SigmaOS-dnf)
+- [SigmaOS-pacman](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman)
+- [SigmaOS-xbps](https://github.com/AaryanSinghChauhan09/SigmaOS-xbps)
