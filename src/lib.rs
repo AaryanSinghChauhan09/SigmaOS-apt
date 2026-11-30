@@ -335,4 +335,85 @@ mod tests {
         mgr.packages.get_mut("test").unwrap().installed = false;
         assert!(!mgr.packages.get("test").unwrap().installed);
     }
+
+    #[test]
+    fn test_package_not_installed() {
+        let pkg = Package {
+            name: "test".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: false,
+            installed_at: None,
+        };
+        assert!(!pkg.installed);
+        assert!(pkg.installed_at.is_none());
+    }
+
+    #[test]
+    fn test_error_display() {
+        let err = AptError::AptNotFound;
+        assert!(err.to_string().contains("APT not found"));
+    }
+
+    #[test]
+    fn test_save_creates_directories() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("nested/dir/apt.json");
+        let mgr = AptManager::new(path.clone()).unwrap();
+        mgr.save().unwrap();
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn test_load_nonexistent_file() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("nonexistent.json");
+        let mgr = AptManager::new(path).unwrap();
+        assert_eq!(mgr.packages.len(), 0);
+    }
+
+    #[test]
+    fn test_get_package() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mut mgr = AptManager::new(path).unwrap();
+        mgr.packages.insert("test".to_string(), Package {
+            name: "test".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+
+        assert!(mgr.get_package("test").is_some());
+        assert!(mgr.get_package("nonexistent").is_none());
+    }
+
+    #[test]
+    fn test_list_tracked() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mut mgr = AptManager::new(path).unwrap();
+        mgr.packages.insert("test1".to_string(), Package {
+            name: "test1".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+        mgr.packages.insert("test2".to_string(), Package {
+            name: "test2".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+
+        let tracked = mgr.list_tracked();
+        assert_eq!(tracked.len(), 2);
+    }
 }
