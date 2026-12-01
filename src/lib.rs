@@ -1,237 +1,419 @@
-// SPDX-License-Identifier: Apache-2.0
-//! SigmaOS-apt — SigmaOS apt component inspired by Linux Mint / Omarchy / Arch Linux.
+//! SigmaOS apt — APT package manager wrapper.
 //!
-//! Arch Linux PKGBUILD model: validated metadata, source+checksum pairs, deterministic render.
-//! Principles: single responsibility, fail-fast, defensive programming,
-//! component isolation, stable API, deterministic tests.
+//! Delegates to the system's apt-get while tracking installations
+//! in the SigmaOS state database.
 
 #![forbid(unsafe_code)]
 
-use std::fmt;
-use std::collections::BTreeMap;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use thiserror::Error;
 
-/// Errors for `PkgbuildError` operations. Fail-fast: invalid input is rejected.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PkgbuildError {
-    /// Required PKGBUILD field must not be empty
-    EmptyField(String),
-    /// Package name violates pacman naming rules
-    BadName(String),
-    /// pkgrel must be a positive integer
-    BadPkgrel(String),
-    /// Unsupported target architecture
-    BadArch(String),
-    /// Source URL already listed
-    DuplicateSource(String),
-    /// sha256 array length differs from source count
-    ChecksumMismatch,
+#[derive(Debug, Error)]
+pub enum AptError {
+    #[error("Command failed: {0}")]
+    CommandFailed(String),
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Serialization error: {0}")]
+    Serialization(#[from] serde_json::Error),
+    #[error("APT not found: is this a Debian/Ubuntu system?")]
+    AptNotFound,
 }
 
-impl fmt::Display for PkgbuildError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyField(x) => write!(f, "required pkgbuild field must not be empty: {x}"),
-            Self::BadName(x) => write!(f, "package name violates pacman naming rules: {x}"),
-            Self::BadPkgrel(x) => write!(f, "pkgrel must be a positive integer: {x}"),
-            Self::BadArch(x) => write!(f, "unsupported target architecture: {x}"),
-            Self::DuplicateSource(x) => write!(f, "source url already listed: {x}"),
-            Self::ChecksumMismatch => write!(f, "sha256 array length differs from source count"),
-        }
-    }
+/// Package information.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Package {
+    /// Package name.
+    pub name: String,
+    /// Version.
+    pub version: Option<String>,
+    /// Description.
+    pub description: Option<String>,
+    /// Architecture.
+    pub architecture: Option<String>,
+    /// Whether installed.
+    pub installed: bool,
+    /// Installation time.
+    pub installed_at: Option<DateTime<Utc>>,
 }
 
-impl std::error::Error for PkgbuildError {}
-
-/// Arch-supported target architectures (subset of `pacman`'s arch array).
-pub const ARCHES: &[&str] = &["x86_64", "any", "aarch64", "armv7h", "i686"];
-
-/// A PKGBUILD package definition (Arch Linux packaging metadata).
-#[derive(Debug, Default)]
-pub struct Pkgbuild {
-    name: String,
-    pkgver: String,
-    pkgrel: u32,
-    arch: Vec<String>,
-    depends: Vec<String>,
-    makedepends: Vec<String>,
-    sources: Vec<(String, String)>,
-    env: BTreeMap<String, String>,
+/// APT manager state.
+pub struct AptManager {
+    /// Tracked packages.
+    pub packages: HashMap<String, Package>,
+    /// State file path.
+    pub state_path: PathBuf,
 }
 
-impl Pkgbuild {
-    /// Empty package definition.
-    pub fn new() -> Self { Self::default() }
+impl AptManager {
+    /// Creates a new manager, loading state if present.
+    pub fn new(state_path: PathBuf) -> Result<Self, AptError> {
+        let mut packages = HashMap::new();
 
-    /// Set package name; validated against pacman rules `[a-z0-9@._+-]`.
-    pub fn name(mut self, v: impl Into<String>) -> Result<Self, PkgbuildError> {
-        let v = v.into();
-        let ok = !v.is_empty()
-            && v.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()
-                || matches!(c, '@' | '.' | '_' | '+' | '-'));
-        if !ok { return Err(PkgbuildError::BadName(v)); }
-        self.name = v;
-        Ok(self)
-    }
-
-    /// Set upstream version; must not be empty or contain '-'.
-    pub fn pkgver(mut self, v: impl Into<String>) -> Result<Self, PkgbuildError> {
-        let v = v.into();
-        if v.is_empty() || v.contains('-') { return Err(PkgbuildError::EmptyField("pkgver".into())); }
-        self.pkgver = v;
-        Ok(self)
-    }
-
-    /// Set package release; must be >= 1.
-    pub fn pkgrel(mut self, v: u32) -> Result<Self, PkgbuildError> {
-        if v == 0 { return Err(PkgbuildError::BadPkgrel(v.to_string())); }
-        self.pkgrel = v;
-        Ok(self)
-    }
-
-    /// Add a target architecture; must be in [`ARCHES`].
-    pub fn arch(mut self, v: impl Into<String>) -> Result<Self, PkgbuildError> {
-        let v = v.into();
-        if !ARCHES.contains(&v.as_str()) { return Err(PkgbuildError::BadArch(v)); }
-        if !self.arch.contains(&v) { self.arch.push(v); }
-        Ok(self)
-    }
-
-    /// Add a runtime dependency.
-    pub fn depends(mut self, v: impl Into<String>) -> Self {
-        self.depends.push(v.into());
-        self
-    }
-
-    /// Add a build-time dependency.
-    pub fn makedepends(mut self, v: impl Into<String>) -> Self {
-        self.makedepends.push(v.into());
-        self
-    }
-
-    /// Add a `source = url` + `sha256sums` pair; rejects duplicate URLs.
-    pub fn source(mut self, url: impl Into<String>, sha256: impl Into<String>)
-        -> Result<Self, PkgbuildError>
-    {
-        let url = url.into();
-        if self.sources.iter().any(|(u, _)| u == &url) {
-            return Err(PkgbuildError::DuplicateSource(url));
+        if state_path.exists() {
+            #[derive(Deserialize)]
+            struct Persist {
+                packages: Vec<Package>,
+            }
+            let content = fs::read_to_string(&state_path)?;
+            if let Ok(p) = serde_json::from_str::<Persist>(&content) {
+                for pkg in p.packages {
+                    packages.insert(pkg.name.clone(), pkg);
+                }
+            }
         }
-        self.sources.push((url, sha256.into()));
-        Ok(self)
+
+        Ok(Self { packages, state_path })
     }
 
-    /// Set a PKGBUILD `prepare()`/environment variable.
-    pub fn env(mut self, k: impl Into<String>, v: impl Into<String>) -> Self {
-        self.env.insert(k.into(), v.into());
-        self
-    }
-
-    /// Validate all required fields are present.
-    pub fn validate(&self) -> Result<(), PkgbuildError> {
-        for (field, val) in [("name", &self.name), ("pkgver", &self.pkgver)] {
-            if val.is_empty() { return Err(PkgbuildError::EmptyField(field.into())); }
+    /// Persists state to disk.
+    pub fn save(&self) -> Result<(), AptError> {
+        #[derive(Serialize)]
+        struct Persist<'a> {
+            packages: Vec<&'a Package>,
         }
-        if self.pkgrel == 0 { return Err(PkgbuildError::BadPkgrel(self.pkgrel.to_string())); }
-        if self.arch.is_empty() { return Err(PkgbuildError::EmptyField("arch".into())); }
-        for a in &self.arch {
-            if !ARCHES.contains(&a.as_str()) { return Err(PkgbuildError::BadArch(a.clone())); }
+        if let Some(parent) = self.state_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let p = Persist {
+            packages: self.packages.values().collect(),
+        };
+        fs::write(&self.state_path, serde_json::to_string_pretty(&p)?)?;
+        Ok(())
+    }
+
+    /// Checks if apt-get is available.
+    pub fn check_apt_available(&self) -> Result<(), AptError> {
+        let result = Command::new("which")
+            .arg("apt-get")
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::AptNotFound);
         }
         Ok(())
     }
 
-    /// Render deterministic PKGBUILD text (sorted env, fixed field order).
-    pub fn render(&self) -> Result<String, PkgbuildError> {
-        self.validate()?;
-        let mut out = String::new();
-        out.push_str(&format!("# Maintainer: SigmaOS <sigmaos@localhost>\n"));
-        out.push_str(&format!("pkgname={}\n", self.name));
-        out.push_str(&format!("pkgver={}\n", self.pkgver));
-        out.push_str(&format!("pkgrel={}\n", self.pkgrel));
-        let arch = self.arch.join(" ");
-        out.push_str(&format!("arch=({})\n", arch));
-        if !self.depends.is_empty() {
-            out.push_str(&format!("depends=({})\n",
-                self.depends.iter().map(|d| format!("\"{}\"", d)).collect::<Vec<_>>().join(" ")));
+    /// Installs packages.
+    pub fn install(&mut self, packages: &[String]) -> Result<(), AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get")
+            .arg("install")
+            .args(packages)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-get install failed: {}", String::from_utf8_lossy(&result.stderr))));
         }
-        if !self.makedepends.is_empty() {
-            out.push_str(&format!("makedepends=({})\n",
-                self.makedepends.iter().map(|d| format!("\"{}\"", d)).collect::<Vec<_>>().join(" ")));
+        for pkg in packages {
+            self.packages.insert(pkg.clone(), Package {
+                name: pkg.clone(),
+                version: None,
+                description: None,
+                architecture: None,
+                installed: true,
+                installed_at: Some(Utc::now()),
+            });
         }
-        let urls = self.sources.iter().map(|(u, _)| format!("\"{}\"", u)).collect::<Vec<_>>().join(" ");
-        let sums = self.sources.iter().map(|(_, s)| format!("\"{}\"", s)).collect::<Vec<_>>().join(" ");
-        out.push_str(&format!("source=({})\n", urls));
-        out.push_str(&format!("sha256sums=({})\n", sums));
-        for (k, v) in &self.env {
-            out.push_str(&format!("export {k}=\"{v}\"\n"));
+        Ok(())
+    }
+
+    /// Removes packages.
+    pub fn remove(&mut self, packages: &[String]) -> Result<(), AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get")
+            .arg("remove")
+            .args(packages)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-get remove failed: {}", String::from_utf8_lossy(&result.stderr))));
         }
-        Ok(out)
+        for pkg in packages {
+            if let Some(mut p) = self.packages.get_mut(pkg) {
+                p.installed = false;
+                p.installed_at = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// Updates package lists.
+    pub fn update(&self) -> Result<(), AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get")
+            .arg("update")
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-get update failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(())
+    }
+
+    /// Upgrades packages.
+    pub fn upgrade(&self) -> Result<(), AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get")
+            .arg("upgrade")
+            .arg("-y")
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-get upgrade failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(())
+    }
+
+    /// Searches for packages.
+    pub fn search(&self, query: &str) -> Result<String, AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-cache")
+            .arg("search")
+            .arg(query)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-cache search failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(String::from_utf8_lossy(&result.stdout).to_string())
+    }
+
+    /// Shows package info.
+    pub fn info(&self, package: &str) -> Result<String, AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-cache")
+            .arg("show")
+            .arg(package)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-cache show failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(String::from_utf8_lossy(&result.stdout).to_string())
+    }
+
+    /// Lists installed packages.
+    pub fn list(&self, query: Option<&str>) -> Result<String, AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("dpkg")
+            .arg("-l")
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("dpkg -l failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        let output = String::from_utf8_lossy(&result.stdout);
+        let filtered = if let Some(q) = query {
+            output.lines().filter(|line| line.starts_with("ii") && line.contains(q)).collect::<Vec<_>>().join("\n")
+        } else {
+            output.lines().filter(|line| line.starts_with("ii")).collect::<Vec<_>>().join("\n")
+        };
+        Ok(filtered)
+    }
+
+    /// Lists files in a package.
+    pub fn files(&self, package: &str) -> Result<String, AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("dpkg")
+            .arg("-L")
+            .arg(package)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("dpkg -L failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(String::from_utf8_lossy(&result.stdout).to_string())
+    }
+
+    /// Cleans package cache.
+    pub fn clean(&self) -> Result<(), AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get")
+            .arg("clean")
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-get clean failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(())
+    }
+
+    /// Autoremoves unused dependencies.
+    pub fn autoremove(&self) -> Result<(), AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get")
+            .arg("autoremove")
+            .arg("-y")
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("apt-get autoremove failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(())
+    }
+
+    /// Checks system consistency.
+    pub fn check(&self, package: Option<&str>) -> Result<String, AptError> {
+        self.check_apt_available()?;
+        let result = if let Some(pkg) = package {
+            Command::new("dpkg").arg("-V").arg(pkg).output()?
+        } else {
+            Command::new("dpkg").arg("--audit").output()?
+        };
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!("dpkg check failed: {}", String::from_utf8_lossy(&result.stderr))));
+        }
+        Ok(String::from_utf8_lossy(&result.stdout).to_string())
+    }
+
+    /// Gets a tracked package.
+    pub fn get_package(&self, name: &str) -> Option<&Package> {
+        self.packages.get(name)
+    }
+
+    /// Lists tracked packages.
+    pub fn list_tracked(&self) -> Vec<&Package> {
+        self.packages.values().collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tempfile::tempdir;
 
-    fn build() -> Result<Pkgbuild, PkgbuildError> {
-        Ok(Pkgbuild::new()
-            .name("hello-world")?
-            .pkgver("1.0.0")?
-            .pkgrel(1)?
-            .arch("x86_64")?
-            .arch("any")?
-            .depends("bash")
-            .source("https://example.com/a.tar.gz", "deadbeef")?
-            .env("CFLAGS", "-O2"))
+    #[test]
+    fn test_manager_creation() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mgr = AptManager::new(path).unwrap();
+        assert_eq!(mgr.packages.len(), 0);
     }
 
     #[test]
-    fn renders_valid_pkgbuild() {
-        let text = build().unwrap().render().unwrap();
-        assert!(text.contains("pkgname=hello-world"));
-        assert!(text.contains("pkgver=1.0.0"));
-        assert!(text.contains("arch=(x86_64 any)"));
-        assert!(text.contains("sha256sums=(\"deadbeef\")"));
-        assert!(text.contains("export CFLAGS=\"-O2\""));
+    fn test_package_creation() {
+        let pkg = Package {
+            name: "test".to_string(),
+            version: Some("1.0".to_string()),
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        };
+        assert_eq!(pkg.name, "test");
+        assert!(pkg.installed);
     }
 
     #[test]
-    fn bad_name_fails() {
-        assert!(matches!(Pkgbuild::new().name("Bad Name!"), Err(PkgbuildError::BadName(_))));
-        assert!(matches!(Pkgbuild::new().name("ok-name_1"), Ok(_)));
+    fn test_persistence() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mut mgr = AptManager::new(path.clone()).unwrap();
+        mgr.packages.insert("test".to_string(), Package {
+            name: "test".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+        mgr.save().unwrap();
+
+        let loaded = AptManager::new(path).unwrap();
+        assert_eq!(loaded.packages.len(), 1);
     }
 
     #[test]
-    fn pkgrel_zero_fails() {
-        assert!(matches!(Pkgbuild::new().pkgrel(0), Err(PkgbuildError::BadPkgrel(_))));
+    fn test_remove_tracking() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mut mgr = AptManager::new(path).unwrap();
+        mgr.packages.insert("test".to_string(), Package {
+            name: "test".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+
+        mgr.packages.get_mut("test").unwrap().installed = false;
+        assert!(!mgr.packages.get("test").unwrap().installed);
     }
 
     #[test]
-    fn unknown_arch_fails() {
-        assert!(matches!(Pkgbuild::new().arch("mips"), Err(PkgbuildError::BadArch(_))));
+    fn test_package_not_installed() {
+        let pkg = Package {
+            name: "test".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: false,
+            installed_at: None,
+        };
+        assert!(!pkg.installed);
+        assert!(pkg.installed_at.is_none());
     }
 
     #[test]
-    fn duplicate_source_fails() {
-        let mut p = build().unwrap();
-        assert!(matches!(p.source("https://example.com/a.tar.gz", "x"), Err(PkgbuildError::DuplicateSource(_))));
+    fn test_error_display() {
+        let err = AptError::AptNotFound;
+        assert!(err.to_string().contains("APT not found"));
     }
 
     #[test]
-    fn render_requires_required_fields() {
-        assert!(matches!(Pkgbuild::new().render(), Err(PkgbuildError::EmptyField(_))));
+    fn test_save_creates_directories() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("nested/dir/apt.json");
+        let mgr = AptManager::new(path.clone()).unwrap();
+        mgr.save().unwrap();
+        assert!(path.exists());
     }
 
-}
+    #[test]
+    fn test_load_nonexistent_file() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("nonexistent.json");
+        let mgr = AptManager::new(path).unwrap();
+        assert_eq!(mgr.packages.len(), 0);
+    }
 
-/// Backwards-compatible component handle (kept for existing callers/tests).
-#[derive(Debug, Default)]
-pub struct Component {
-    name: &'static str,
-}
+    #[test]
+    fn test_get_package() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mut mgr = AptManager::new(path).unwrap();
+        mgr.packages.insert("test".to_string(), Package {
+            name: "test".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
 
-impl Component {
-    /// Create the component handle.
-    pub fn new() -> Self {
-        Self { name: "SigmaOS Component" }
+        assert!(mgr.get_package("test").is_some());
+        assert!(mgr.get_package("nonexistent").is_none());
+    }
+
+    #[test]
+    fn test_list_tracked() {
+        let temp_dir = tempdir().unwrap();
+        let path = temp_dir.path().join("apt.json");
+        let mut mgr = AptManager::new(path).unwrap();
+        mgr.packages.insert("test1".to_string(), Package {
+            name: "test1".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+        mgr.packages.insert("test2".to_string(), Package {
+            name: "test2".to_string(),
+            version: None,
+            description: None,
+            architecture: None,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        });
+
+        let tracked = mgr.list_tracked();
+        assert_eq!(tracked.len(), 2);
     }
 }
