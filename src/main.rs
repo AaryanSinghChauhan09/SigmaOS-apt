@@ -14,6 +14,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("Usage: {} <command> [args]", args[0]);
         eprintln!("Commands:");
         eprintln!("  install <package>...   Install packages");
+        eprintln!("  install-local <file.deb>...  Install local .deb packages");
+        eprintln!("  inspect <file.deb>     Show .deb control metadata");
         eprintln!("  remove <package>...    Remove packages");
         eprintln!("  search <query>         Search for packages");
         eprintln!("  update                 Update package lists");
@@ -40,6 +42,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             mgr.install(&packages)?;
             mgr.save()?;
             println!("Installed: {}", packages.join(" "));
+        }
+        "install-local" => {
+            if args.len() < 3 {
+                eprintln!("Usage: {} install-local <file.deb>...", args[0]);
+                process::exit(1);
+            }
+            for deb in &args[2..] {
+                println!("Installing local package: {deb}");
+                let pkg = mgr.install_local(deb)?;
+                println!(
+                    "Installed: {} {}",
+                    pkg.name,
+                    pkg.version.unwrap_or_default()
+                );
+            }
+            mgr.save()?;
+        }
+        "inspect" => {
+            if args.len() < 3 {
+                eprintln!("Usage: {} inspect <file.deb>", args[0]);
+                process::exit(1);
+            }
+            let control = mgr.inspect_local(&args[2])?;
+            for (k, v) in &control.fields {
+                println!("{k}: {v}");
+            }
         }
         "remove" => {
             if args.len() < 3 {

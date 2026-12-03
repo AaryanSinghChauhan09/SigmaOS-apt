@@ -23,6 +23,10 @@ pub enum AptError {
     Serialization(#[from] serde_json::Error),
     #[error("APT not found: is this a Debian/Ubuntu system?")]
     AptNotFound,
+    #[error("invalid .deb package: {0}")]
+    InvalidDeb(#[from] sigmaos_dpkg::DebError),
+    #[error("invalid package metadata: {0}")]
+    Control(#[from] sigmaos_dpkg::ControlError),
 }
 
 /// Package information.
@@ -68,7 +72,10 @@ impl AptManager {
             }
         }
 
-        Ok(Self { packages, state_path })
+        Ok(Self {
+            packages,
+            state_path,
+        })
     }
 
     /// Persists state to disk.
@@ -89,9 +96,7 @@ impl AptManager {
 
     /// Checks if apt-get is available.
     pub fn check_apt_available(&self) -> Result<(), AptError> {
-        let result = Command::new("which")
-            .arg("apt-get")
-            .output()?;
+        let result = Command::new("which").arg("apt-get").output()?;
         if !result.status.success() {
             return Err(AptError::AptNotFound);
         }
@@ -106,19 +111,68 @@ impl AptManager {
             .args(packages)
             .output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-get install failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-get install failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         for pkg in packages {
-            self.packages.insert(pkg.clone(), Package {
-                name: pkg.clone(),
-                version: None,
-                description: None,
-                architecture: None,
-                installed: true,
-                installed_at: Some(Utc::now()),
-            });
+            self.packages.insert(
+                pkg.clone(),
+                Package {
+                    name: pkg.clone(),
+                    version: None,
+                    description: None,
+                    architecture: None,
+                    installed: true,
+                    installed_at: Some(Utc::now()),
+                },
+            );
         }
         Ok(())
+    }
+
+    /// Installs a local `.deb` file via `apt-get install <path>`, resolving
+    /// its dependencies through the configured APT sources. Package metadata
+    /// is read from the archive's control stanza before install.
+    pub fn install_local(&mut self, deb_path: &str) -> Result<Package, AptError> {
+        self.check_apt_available()?;
+        let bytes = fs::read(deb_path)?;
+        let archive = sigmaos_dpkg::DebArchive::parse(&bytes)?;
+        let control = archive.control()?;
+        let name = control.package()?.to_string();
+        let version = control.get("Version").map(str::to_string);
+        let architecture = control.get("Architecture").map(str::to_string);
+
+        let result = Command::new("apt-get")
+            .arg("install")
+            .arg("-y")
+            .arg("--")
+            .arg(deb_path)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!(
+                "apt-get install {deb_path} failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
+        }
+
+        let pkg = Package {
+            name: name.clone(),
+            version,
+            description: control.get("Description").map(str::to_string),
+            architecture,
+            installed: true,
+            installed_at: Some(Utc::now()),
+        };
+        self.packages.insert(name, pkg.clone());
+        Ok(pkg)
+    }
+
+    /// Reads the control stanza of a local `.deb` without installing it.
+    pub fn inspect_local(&self, deb_path: &str) -> Result<sigmaos_dpkg::Control, AptError> {
+        let bytes = fs::read(deb_path)?;
+        Ok(sigmaos_dpkg::read_control(&bytes)?)
     }
 
     /// Removes packages.
@@ -129,10 +183,13 @@ impl AptManager {
             .args(packages)
             .output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-get remove failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-get remove failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         for pkg in packages {
-            if let Some(mut p) = self.packages.get_mut(pkg) {
+            if let Some(p) = self.packages.get_mut(pkg) {
                 p.installed = false;
                 p.installed_at = None;
             }
@@ -143,11 +200,12 @@ impl AptManager {
     /// Updates package lists.
     pub fn update(&self) -> Result<(), AptError> {
         self.check_apt_available()?;
-        let result = Command::new("apt-get")
-            .arg("update")
-            .output()?;
+        let result = Command::new("apt-get").arg("update").output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-get update failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-get update failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(())
     }
@@ -155,12 +213,12 @@ impl AptManager {
     /// Upgrades packages.
     pub fn upgrade(&self) -> Result<(), AptError> {
         self.check_apt_available()?;
-        let result = Command::new("apt-get")
-            .arg("upgrade")
-            .arg("-y")
-            .output()?;
+        let result = Command::new("apt-get").arg("upgrade").arg("-y").output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-get upgrade failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-get upgrade failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(())
     }
@@ -173,7 +231,10 @@ impl AptManager {
             .arg(query)
             .output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-cache search failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-cache search failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(String::from_utf8_lossy(&result.stdout).to_string())
     }
@@ -186,7 +247,10 @@ impl AptManager {
             .arg(package)
             .output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-cache show failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-cache show failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(String::from_utf8_lossy(&result.stdout).to_string())
     }
@@ -194,17 +258,26 @@ impl AptManager {
     /// Lists installed packages.
     pub fn list(&self, query: Option<&str>) -> Result<String, AptError> {
         self.check_apt_available()?;
-        let result = Command::new("dpkg")
-            .arg("-l")
-            .output()?;
+        let result = Command::new("dpkg").arg("-l").output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("dpkg -l failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "dpkg -l failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         let output = String::from_utf8_lossy(&result.stdout);
         let filtered = if let Some(q) = query {
-            output.lines().filter(|line| line.starts_with("ii") && line.contains(q)).collect::<Vec<_>>().join("\n")
+            output
+                .lines()
+                .filter(|line| line.starts_with("ii") && line.contains(q))
+                .collect::<Vec<_>>()
+                .join("\n")
         } else {
-            output.lines().filter(|line| line.starts_with("ii")).collect::<Vec<_>>().join("\n")
+            output
+                .lines()
+                .filter(|line| line.starts_with("ii"))
+                .collect::<Vec<_>>()
+                .join("\n")
         };
         Ok(filtered)
     }
@@ -212,12 +285,12 @@ impl AptManager {
     /// Lists files in a package.
     pub fn files(&self, package: &str) -> Result<String, AptError> {
         self.check_apt_available()?;
-        let result = Command::new("dpkg")
-            .arg("-L")
-            .arg(package)
-            .output()?;
+        let result = Command::new("dpkg").arg("-L").arg(package).output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("dpkg -L failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "dpkg -L failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(String::from_utf8_lossy(&result.stdout).to_string())
     }
@@ -225,11 +298,12 @@ impl AptManager {
     /// Cleans package cache.
     pub fn clean(&self) -> Result<(), AptError> {
         self.check_apt_available()?;
-        let result = Command::new("apt-get")
-            .arg("clean")
-            .output()?;
+        let result = Command::new("apt-get").arg("clean").output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-get clean failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-get clean failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(())
     }
@@ -242,7 +316,10 @@ impl AptManager {
             .arg("-y")
             .output()?;
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("apt-get autoremove failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "apt-get autoremove failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(())
     }
@@ -256,7 +333,10 @@ impl AptManager {
             Command::new("dpkg").arg("--audit").output()?
         };
         if !result.status.success() {
-            return Err(AptError::CommandFailed(format!("dpkg check failed: {}", String::from_utf8_lossy(&result.stderr))));
+            return Err(AptError::CommandFailed(format!(
+                "dpkg check failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
         }
         Ok(String::from_utf8_lossy(&result.stdout).to_string())
     }
@@ -304,14 +384,17 @@ mod tests {
         let temp_dir = tempdir().unwrap();
         let path = temp_dir.path().join("apt.json");
         let mut mgr = AptManager::new(path.clone()).unwrap();
-        mgr.packages.insert("test".to_string(), Package {
-            name: "test".to_string(),
-            version: None,
-            description: None,
-            architecture: None,
-            installed: true,
-            installed_at: Some(Utc::now()),
-        });
+        mgr.packages.insert(
+            "test".to_string(),
+            Package {
+                name: "test".to_string(),
+                version: None,
+                description: None,
+                architecture: None,
+                installed: true,
+                installed_at: Some(Utc::now()),
+            },
+        );
         mgr.save().unwrap();
 
         let loaded = AptManager::new(path).unwrap();
@@ -323,14 +406,17 @@ mod tests {
         let temp_dir = tempdir().unwrap();
         let path = temp_dir.path().join("apt.json");
         let mut mgr = AptManager::new(path).unwrap();
-        mgr.packages.insert("test".to_string(), Package {
-            name: "test".to_string(),
-            version: None,
-            description: None,
-            architecture: None,
-            installed: true,
-            installed_at: Some(Utc::now()),
-        });
+        mgr.packages.insert(
+            "test".to_string(),
+            Package {
+                name: "test".to_string(),
+                version: None,
+                description: None,
+                architecture: None,
+                installed: true,
+                installed_at: Some(Utc::now()),
+            },
+        );
 
         mgr.packages.get_mut("test").unwrap().installed = false;
         assert!(!mgr.packages.get("test").unwrap().installed);
@@ -378,14 +464,17 @@ mod tests {
         let temp_dir = tempdir().unwrap();
         let path = temp_dir.path().join("apt.json");
         let mut mgr = AptManager::new(path).unwrap();
-        mgr.packages.insert("test".to_string(), Package {
-            name: "test".to_string(),
-            version: None,
-            description: None,
-            architecture: None,
-            installed: true,
-            installed_at: Some(Utc::now()),
-        });
+        mgr.packages.insert(
+            "test".to_string(),
+            Package {
+                name: "test".to_string(),
+                version: None,
+                description: None,
+                architecture: None,
+                installed: true,
+                installed_at: Some(Utc::now()),
+            },
+        );
 
         assert!(mgr.get_package("test").is_some());
         assert!(mgr.get_package("nonexistent").is_none());
@@ -396,22 +485,28 @@ mod tests {
         let temp_dir = tempdir().unwrap();
         let path = temp_dir.path().join("apt.json");
         let mut mgr = AptManager::new(path).unwrap();
-        mgr.packages.insert("test1".to_string(), Package {
-            name: "test1".to_string(),
-            version: None,
-            description: None,
-            architecture: None,
-            installed: true,
-            installed_at: Some(Utc::now()),
-        });
-        mgr.packages.insert("test2".to_string(), Package {
-            name: "test2".to_string(),
-            version: None,
-            description: None,
-            architecture: None,
-            installed: true,
-            installed_at: Some(Utc::now()),
-        });
+        mgr.packages.insert(
+            "test1".to_string(),
+            Package {
+                name: "test1".to_string(),
+                version: None,
+                description: None,
+                architecture: None,
+                installed: true,
+                installed_at: Some(Utc::now()),
+            },
+        );
+        mgr.packages.insert(
+            "test2".to_string(),
+            Package {
+                name: "test2".to_string(),
+                version: None,
+                description: None,
+                architecture: None,
+                installed: true,
+                installed_at: Some(Utc::now()),
+            },
+        );
 
         let tracked = mgr.list_tracked();
         assert_eq!(tracked.len(), 2);
