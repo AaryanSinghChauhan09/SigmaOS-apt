@@ -13,6 +13,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use thiserror::Error;
 
+pub mod sources;
+
 #[derive(Debug, Error)]
 pub enum AptError {
     #[error("Command failed: {0}")]

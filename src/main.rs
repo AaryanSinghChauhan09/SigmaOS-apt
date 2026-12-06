@@ -26,6 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("  clean                  Clean package cache");
         eprintln!("  upgrade                Upgrade system");
         eprintln!("  autoremove             Remove unused dependencies");
+        eprintln!("  sources [dir]          List configured apt sources (default /etc/apt)");
         process::exit(1);
     }
 
@@ -133,6 +134,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("Removing unused dependencies");
             mgr.autoremove()?;
             println!("Unused dependencies removed");
+        }
+        "sources" => {
+            let dir = args
+                .get(2)
+                .map_or_else(|| "/etc/apt".into(), std::path::PathBuf::from);
+            let entries = sigmaos_apt::sources::load_dir(&dir)?;
+            for e in &entries {
+                let kind = match e.kind {
+                    sigmaos_apt::sources::SourceKind::Deb => "deb",
+                    sigmaos_apt::sources::SourceKind::DebSrc => "deb-src",
+                };
+                println!("{kind} {} {} {}", e.uri, e.suite, e.components.join(" "));
+            }
+            println!("{} source(s) configured", entries.len());
         }
         _ => {
             eprintln!("Unknown command: {}", args[1]);
