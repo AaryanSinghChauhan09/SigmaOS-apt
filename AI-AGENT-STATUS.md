@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt
 - **Description:** Universal APT wrapper for SigmaOS. Reads system.toml [package_manager] and delegates to the system's apt-get while recording the installation in the SigmaOS solver DB. Supports apt-get install, remove, and search actions.
-- **Implementation:** Rust crate — 3 source file(s), ~1019 LOC
+- **Implementation:** Rust crate — 3 source file(s), ~1024 LOC
 - **Language:** rust · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs: refresh AI-AGENT-STATUS.md (generated status, connections, agent rules) (13 minutes ago)
+- **Last commit:** apt: non-interactive -y for install/remove + bare-name tracking (80 seconds ago)
 - **Working tree:** clean
 
 ## Connection status
