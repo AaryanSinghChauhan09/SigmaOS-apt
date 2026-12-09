@@ -8,11 +8,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt
 - **Description:** Universal APT wrapper for SigmaOS. Reads system.toml [package_manager] and delegates to the system's apt-get while recording the installation in the SigmaOS solver DB. Supports apt-get install, remove, and search actions.
-- **Implementation:** Rust crate — 3 source file(s), ~1024 LOC
+- **Implementation:** Rust crate — 3 source file(s), ~1218 LOC
 - **Language:** rust · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs: per-family Debian convention rules in agent status (2026-12-09)
-- **Working tree:** 1 uncommitted change(s)
+- **Last commit:** apt: add apt-get -s simulation parser (SimulatedPlan/SimStep) (2026-12-09)
+- **Working tree:** clean
 
 ## Connection status
 
