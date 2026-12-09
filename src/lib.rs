@@ -110,6 +110,7 @@ impl AptManager {
         self.check_apt_available()?;
         let result = Command::new("apt-get")
             .arg("install")
+            .arg("-y")
             .args(packages)
             .output()?;
         if !result.status.success() {
@@ -119,10 +120,12 @@ impl AptManager {
             )));
         }
         for pkg in packages {
+            // apt accepts pkg=version, pkg/suite, pkg* — track the bare name.
+            let name = pkg.split(['=', '/']).next().unwrap_or(pkg);
             self.packages.insert(
-                pkg.clone(),
+                name.to_string(),
                 Package {
-                    name: pkg.clone(),
+                    name: name.to_string(),
                     version: None,
                     description: None,
                     architecture: None,
@@ -182,6 +185,7 @@ impl AptManager {
         self.check_apt_available()?;
         let result = Command::new("apt-get")
             .arg("remove")
+            .arg("-y")
             .args(packages)
             .output()?;
         if !result.status.success() {
@@ -191,7 +195,8 @@ impl AptManager {
             )));
         }
         for pkg in packages {
-            if let Some(p) = self.packages.get_mut(pkg) {
+            let name = pkg.split(['=', '/']).next().unwrap_or(pkg);
+            if let Some(p) = self.packages.get_mut(name) {
                 p.installed = false;
                 p.installed_at = None;
             }
