@@ -357,6 +357,146 @@ impl AptManager {
     pub fn list_tracked(&self) -> Vec<&Package> {
         self.packages.values().collect()
     }
+
+    /// Dry-run: runs `apt-get -s <args>` and parses the simulated
+    /// transaction into structured `SimStep`s, like `apt-get -s`
+    /// output (`Inst`/`Conf`/`Remv`/`Purg` lines).
+    pub fn simulate(&self, args: &[String]) -> Result<SimulatedPlan, AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-get").arg("-s").args(args).output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!(
+                "apt-get -s failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
+        }
+        Ok(parse_simulation(&String::from_utf8_lossy(&result.stdout)))
+    }
+}
+
+/// One line of an `apt-get -s` transaction plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SimStep {
+    /// Action: `Inst`, `Conf`, `Remv`, or `Purg`.
+    pub action: SimAction,
+    /// Package name.
+    pub package: String,
+    /// Version, when present (e.g. `Inst foo (1.0-1 Debian:12 [amd64])`).
+    pub version: Option<String>,
+}
+
+/// Simulated transaction action (apt's single-letter codes expanded).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SimAction {
+    /// `Inst` — unpack/install.
+    Inst,
+    /// `Conf` — configure.
+    Conf,
+    /// `Remv` — remove.
+    Remv,
+    /// `Purg` — purge.
+    Purg,
+}
+
+impl SimAction {
+    fn parse(s: &str) -> Option<Self> {
+        match s {
+            "Inst" => Some(Self::Inst),
+            "Conf" => Some(Self::Conf),
+            "Remv" => Some(Self::Remv),
+            "Purg" => Some(Self::Purg),
+            _ => None,
+        }
+    }
+}
+
+/// Parsed `apt-get -s` output.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SimulatedPlan {
+    /// Ordered transaction steps.
+    pub steps: Vec<SimStep>,
+    /// Summary counts from the `N upgraded, N newly installed, ...` line.
+    pub upgraded: u32,
+    pub newly_installed: u32,
+    pub to_remove: u32,
+    pub kept_back: u32,
+}
+
+impl SimulatedPlan {
+    /// Packages that would be installed (Inst steps, deduplicated).
+    pub fn installs(&self) -> Vec<&str> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.steps
+            .iter()
+            .filter(|s| s.action == SimAction::Inst)
+            .filter(|s| seen.insert(s.package.as_str()))
+            .map(|s| s.package.as_str())
+            .collect()
+    }
+
+    /// Packages that would be removed (Remv/Purg steps).
+    pub fn removals(&self) -> Vec<&str> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.steps
+            .iter()
+            .filter(|s| matches!(s.action, SimAction::Remv | SimAction::Purg))
+            .filter(|s| seen.insert(s.package.as_str()))
+            .map(|s| s.package.as_str())
+            .collect()
+    }
+}
+
+/// Parses `apt-get -s` stdout into a [`SimulatedPlan`].
+pub fn parse_simulation(text: &str) -> SimulatedPlan {
+    let mut plan = SimulatedPlan::default();
+    for line in text.lines() {
+        let line = line.trim();
+        // "0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded."
+        if line.contains("upgraded,") {
+            let nums: Vec<u32> = line
+                .split(|c: char| !c.is_ascii_digit())
+                .filter(|t| !t.is_empty())
+                .filter_map(|t| t.parse().ok())
+                .collect();
+            if nums.len() >= 4 {
+                plan.upgraded = nums[0];
+                plan.newly_installed = nums[1];
+                plan.to_remove = nums[2];
+                plan.kept_back = nums[3];
+            }
+            continue;
+        }
+        // "Inst foo (1.2-3 Debian:12 [amd64])" / "Remv foo [1.2-3]"
+        let mut parts = line.split_whitespace();
+        let Some(action) = parts.next().and_then(SimAction::parse) else {
+            continue;
+        };
+        let Some(package) = parts.next() else {
+            continue;
+        };
+        let rest = parts.collect::<Vec<_>>().join(" ");
+        // "Inst pkg [old] (newver repo [arch])" — version is the first
+        // token of the parenthesized group; fall back to [arch] group.
+        let version = rest
+            .split('(')
+            .nth(1)
+            .and_then(|s| s.split(')').next())
+            .and_then(|s| s.split_whitespace().next())
+            .map(str::to_string)
+            .or_else(|| {
+                rest.split('[')
+                    .nth(1)
+                    .and_then(|s| s.split(']').next())
+                    .map(str::trim)
+                    .map(str::to_string)
+            });
+        plan.steps.push(SimStep {
+            action,
+            package: package.to_string(),
+            version,
+        });
+    }
+    plan
 }
 
 #[cfg(test)]
@@ -517,5 +657,59 @@ mod tests {
 
         let tracked = mgr.list_tracked();
         assert_eq!(tracked.len(), 2);
+    }
+
+    #[test]
+    fn arrange_sim_output_act_parse_assert_steps() {
+        let out = "NOTE: This is only a simulation!\n\
+                   Reading package lists... Done\n\
+                   The following NEW packages will be installed:\n\
+                     hello foo\n\
+                   0 upgraded, 2 newly installed, 0 to remove and 0 not upgraded.\n\
+                   Inst hello (2.12.1 Debian:12.5 [amd64]) []\n\
+                   Inst foo (1.0-1 Debian:12 [all]) []\n\
+                   Conf hello (2.12.1 Debian:12.5 [amd64]) []\n\
+                   Conf foo (1.0-1 Debian:12 [all]) []\n";
+        let plan = parse_simulation(out);
+        assert_eq!(plan.steps.len(), 4);
+        assert_eq!(plan.newly_installed, 2);
+        assert_eq!(plan.installs(), vec!["hello", "foo"]);
+        let hello = &plan.steps[0];
+        assert_eq!(hello.action, SimAction::Inst);
+        assert_eq!(hello.package, "hello");
+        assert_eq!(hello.version.as_deref(), Some("2.12.1"));
+    }
+
+    #[test]
+    fn arrange_sim_upgrade_act_parse_assert_old_new() {
+        // Upgrade lines carry [old] before the (new repo [arch]) group.
+        let out = "1 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n\
+                   Inst bash [5.1-2] (5.1-6 Debian:12 [amd64]) []\n\
+                   Conf bash (5.1-6 Debian:12 [amd64]) []\n";
+        let plan = parse_simulation(out);
+        assert_eq!(plan.upgraded, 1);
+        assert_eq!(plan.steps[0].version.as_deref(), Some("5.1-6"));
+    }
+
+    #[test]
+    fn arrange_sim_remove_act_parse_assert_removals() {
+        let out = "0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.\n\
+                   Remv oldpkg [1.0-1]\n\
+                   Purg oldpkg [1.0-1]\n";
+        let plan = parse_simulation(out);
+        assert_eq!(plan.to_remove, 1);
+        assert_eq!(plan.removals(), vec!["oldpkg"]);
+        assert!(plan.installs().is_empty());
+    }
+
+    #[test]
+    fn arrange_sim_noise_act_parse_assert_no_false_steps() {
+        let plan = parse_simulation(
+            "E: Unable to locate package foo\n\
+             Reading package lists... Done\n\
+             Building dependency tree... Done\n",
+        );
+        assert!(plan.steps.is_empty());
+        assert_eq!(plan.upgraded, 0);
     }
 }
