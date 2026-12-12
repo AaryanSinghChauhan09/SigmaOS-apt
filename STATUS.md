@@ -17,9 +17,9 @@
 
 ## Verification and limits
 
-- `cargo test --offline`: 24 library tests and 1 integration test pass.
+- `cargo test --offline`: 25 library tests and 1 integration test pass.
 - `cargo clippy --offline --all-targets --all-features -- -D warnings`, `cargo fmt --all -- --check`, offline build, shell syntax, and component dependency check pass.
-- No privileged package mutation or live Debian stable host test was run. APT compatibility is not yet validated across a Debian stable installation.
+- The Debian stable CI job exercises installed-package listing and source discovery without installing or removing packages. No privileged package mutation is performed.
 
 ## Next work
 

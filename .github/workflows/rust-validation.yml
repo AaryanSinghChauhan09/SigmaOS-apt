@@ -70,3 +70,52 @@ jobs:
       - name: Run crate tests
         working-directory: ${{ github.workspace }}/${{ github.event.repository.name }}
         run: cargo test --all-targets
+
+  debian-stable:
+    name: Debian stable integration
+    runs-on: ubuntu-latest
+    container:
+      image: debian:stable-slim
+    steps:
+      - name: Install build prerequisites
+        shell: sh
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            bash build-essential ca-certificates curl git pkg-config
+
+      - name: Check out SigmaOS APT
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          path: SigmaOS-apt
+
+      - name: Check out direct package metadata dependency
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          repository: AaryanSinghChauhan09/SigmaOS-dpkg
+          path: SigmaOS-dpkg
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Run Rust checks on Debian stable
+        working-directory: ${{ github.workspace }}/SigmaOS-apt
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --all-targets
+
+      - name: Exercise installed APT and source configuration without package changes
+        working-directory: ${{ github.workspace }}/SigmaOS-apt
+        run: |
+          test "$(. /etc/os-release && printf '%s' "$ID")" = debian
+          apt-get --version
+          dpkg-query --version
+          package_output=$(cargo run --locked --quiet --bin sigmaos-apt -- list bash)
+          printf '%s\n' "$package_output"
+          printf '%s\n' "$package_output" | grep -q bash
+          source_output=$(cargo run --locked --quiet --bin sigmaos-apt -- sources)
+          printf '%s\n' "$source_output"
+          printf '%s\n' "$source_output" | grep -Eq '^[1-9][0-9]* source\(s\) configured$'
