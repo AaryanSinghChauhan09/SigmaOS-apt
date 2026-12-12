@@ -73,12 +73,17 @@ impl From<std::io::Error> for SourcesError {
 /// and blank lines are skipped; continuation via trailing `\` is not
 /// part of the format (each entry is a single line).
 pub fn parse_line(line: &str) -> Result<Option<SourceEntry>, SourcesError> {
-    let line = line.trim();
+    // APT's one-line format treats `#` anywhere on the line as the start of
+    // a comment, not only when it is the first non-whitespace character.
+    let line = line.split_once('#').map_or(line, |(entry, _)| entry).trim();
     if line.is_empty() || line.starts_with('#') {
         return Ok(None);
     }
     let mut rest = line;
     let kind = if let Some(r) = rest.strip_prefix("deb-src") {
+        if !r.starts_with(char::is_whitespace) && !r.starts_with('[') {
+            return Err(SourcesError::BadLine(line.to_string()));
+        }
         rest = r.trim_start();
         SourceKind::DebSrc
     } else if let Some(r) = rest.strip_prefix("deb") {
@@ -140,34 +145,41 @@ pub fn parse_sources_deb822(text: &str) -> Result<Vec<SourceEntry>, SourcesError
     let mut suites: Vec<String> = Vec::new();
     let mut components: Vec<String> = Vec::new();
     let mut options: Vec<String> = Vec::new();
+    let mut enabled = true;
 
     let mut flush = |types: &mut Vec<String>,
                      uris: &mut Vec<String>,
                      suites: &mut Vec<String>,
                      components: &mut Vec<String>,
-                     options: &mut Vec<String>| {
-        for t in types.drain(..) {
-            let kind = match t.as_str() {
-                "deb" => SourceKind::Deb,
-                "deb-src" => SourceKind::DebSrc,
-                _ => continue,
-            };
-            for uri in uris.iter() {
-                for suite in suites.iter() {
-                    entries.push(SourceEntry {
-                        kind,
-                        uri: uri.clone(),
-                        suite: suite.clone(),
-                        components: components.clone(),
-                        options: options.clone(),
-                    });
+                     options: &mut Vec<String>,
+                     enabled: &mut bool| {
+        if *enabled {
+            for t in types.drain(..) {
+                let kind = match t.as_str() {
+                    "deb" => SourceKind::Deb,
+                    "deb-src" => SourceKind::DebSrc,
+                    _ => continue,
+                };
+                for uri in uris.iter() {
+                    for suite in suites.iter() {
+                        entries.push(SourceEntry {
+                            kind,
+                            uri: uri.clone(),
+                            suite: suite.clone(),
+                            components: components.clone(),
+                            options: options.clone(),
+                        });
+                    }
                 }
             }
+        } else {
+            types.clear();
         }
         uris.clear();
         suites.clear();
         components.clear();
         options.clear();
+        *enabled = true;
     };
 
     let mut current_key: Option<String> = None;
@@ -183,6 +195,7 @@ pub fn parse_sources_deb822(text: &str) -> Result<Vec<SourceEntry>, SourcesError
                 &mut suites,
                 &mut components,
                 &mut options,
+                &mut enabled,
             );
             current_key = None;
             continue;
@@ -192,11 +205,11 @@ pub fn parse_sources_deb822(text: &str) -> Result<Vec<SourceEntry>, SourcesError
             let value = raw.trim();
             if let Some(key) = &current_key {
                 let target = match key.as_str() {
-                    "Types" => &mut types,
-                    "URIs" => &mut uris,
-                    "Suites" => &mut suites,
-                    "Components" => &mut components,
-                    "Signed-By" | "Check-Valid-Until" | "Target" | "Repo-Name" => &mut options,
+                    "types" => &mut types,
+                    "uris" => &mut uris,
+                    "suites" => &mut suites,
+                    "components" => &mut components,
+                    "signed-by" | "check-valid-until" | "target" | "repo-name" => &mut options,
                     _ => continue,
                 };
                 target.extend(value.split_whitespace().map(str::to_string));
@@ -206,17 +219,28 @@ pub fn parse_sources_deb822(text: &str) -> Result<Vec<SourceEntry>, SourcesError
         let Some((key, value)) = raw.split_once(':') else {
             return Err(SourcesError::BadLine(raw.to_string()));
         };
-        let key = key.trim().to_string();
+        let key = key.trim().to_ascii_lowercase();
         let value = value.trim().to_string();
         current_key = Some(key.clone());
         match key.as_str() {
-            "Types" => types.extend(value.split_whitespace().map(str::to_string)),
-            "URIs" => uris.extend(value.split_whitespace().map(str::to_string)),
-            "Suites" => suites.extend(value.split_whitespace().map(str::to_string)),
-            "Components" => components.extend(value.split_whitespace().map(str::to_string)),
-            "Signed-By" | "Check-Valid-Until" | "Target" | "Repo-Name" => {
-                options.push(format!("{key}={value}"));
+            "types" => types.extend(value.split_whitespace().map(str::to_string)),
+            "uris" => uris.extend(value.split_whitespace().map(str::to_string)),
+            "suites" => suites.extend(value.split_whitespace().map(str::to_string)),
+            "components" => components.extend(value.split_whitespace().map(str::to_string)),
+            "signed-by" | "check-valid-until" | "target" | "repo-name" => {
+                let option_name = match key.as_str() {
+                    "signed-by" => "Signed-By",
+                    "check-valid-until" => "Check-Valid-Until",
+                    "target" => "Target",
+                    _ => "Repo-Name",
+                };
+                options.push(format!("{option_name}={value}"));
             }
+            "enabled" => match value.to_ascii_lowercase().as_str() {
+                "yes" => enabled = true,
+                "no" => enabled = false,
+                _ => return Err(SourcesError::BadLine(raw.to_string())),
+            },
             _ => {}
         }
     }
@@ -226,6 +250,7 @@ pub fn parse_sources_deb822(text: &str) -> Result<Vec<SourceEntry>, SourcesError
         &mut suites,
         &mut components,
         &mut options,
+        &mut enabled,
     );
     Ok(entries)
 }
@@ -319,6 +344,21 @@ mod tests {
     }
 
     #[test]
+    fn strips_inline_comments_from_one_line_sources() {
+        let entry = parse_line("deb https://packages.invalid stable main # disabled later")
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(entry.components, vec!["main"]);
+    }
+
+    #[test]
+    fn rejects_source_type_prefix_collisions() {
+        assert!(parse_line("deb-srcx https://packages.invalid stable main").is_err());
+        assert!(parse_line("debug https://packages.invalid stable main").is_err());
+    }
+
+    #[test]
     fn parses_deb822_sources() {
         // Arrange
         let text = "Types: deb deb-src\nURIs: https://x https://y\nSuites: stable\nComponents: main contrib\n\nTypes: deb\nURIs: cdrom:[label]\nSuites: oldstable\nComponents: main\n";
@@ -328,6 +368,23 @@ mod tests {
         assert_eq!(v.len(), 5);
         assert!(v.iter().any(|e| e.uri == "cdrom:[label]"));
         assert!(v.iter().any(|e| e.kind == SourceKind::DebSrc));
+    }
+
+    #[test]
+    fn deb822_omits_disabled_stanzas_and_accepts_case_insensitive_fields() {
+        let text = "types: deb\nuris: https://active.invalid\nsuites: stable\ncomponents: main\nenabled: YES\n\nTypes: deb\nURIs: https://disabled.invalid\nSuites: stable\nComponents: main\nEnabled: no\n";
+
+        let entries = parse_sources_deb822(text).unwrap();
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].uri, "https://active.invalid");
+    }
+
+    #[test]
+    fn deb822_rejects_invalid_enabled_values() {
+        let text = "Types: deb\nURIs: https://packages.invalid\nSuites: stable\nComponents: main\nEnabled: sometimes\n";
+
+        assert!(parse_sources_deb822(text).is_err());
     }
 
     #[test]

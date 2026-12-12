@@ -25,6 +25,16 @@ sigmaos-apt upgrade                Upgrade system
 sigmaos-apt autoremove             Remove unused dependencies
 ```
 
+## Repository configuration sources
+
+The `sources` command reads `sources.list` and `sources.list.d` entries in both classic `.list` and deb822 `.sources` formats. It honors inline comments in classic entries, case-insensitive deb822 field names, and `Enabled: no`; disabled source stanzas are not reported as active. This command inspects configuration and does not modify APT sources.
+
+```sh
+sigmaos-apt sources [apt-config-directory]
+```
+
+The source reader preserves source-specific options where represented by the public API. It does not add repositories or bypass APT signature verification.
+
 ## See Also
 
 - [SigmaOS-dnf](https://github.com/AaryanSinghChauhan09/SigmaOS-dnf)

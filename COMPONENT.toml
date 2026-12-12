@@ -9,7 +9,7 @@ version = "1.0.0"
 format = "source"
 id = "sigmaos-apt"
 license = "GPL-3.0-or-later"
-description = "Universal APT wrapper for SigmaOS. Reads system.toml [package_manager] and delegates to the system's apt-get while recording the installation in the SigmaOS solver DB. Supports apt-get install, remove, and search actions."
+description = "SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing."
 
 [component.metadata]
 category = "sigmaos"
@@ -18,11 +18,11 @@ docs = "github-wiki"
 
 [contract]
 provides = ["package_manager"]
-depends_on = []
+depends_on = ["SigmaOS-dpkg"]
 
 [maturity]
-status = "Stable"
-test_evidence = "Wrapper scripts tested on target distro"
-next_milestone = "Integration with sigmaos-pm dispatcher"
+status = "Alpha"
+test_evidence = "Offline Cargo suite passes 24 library tests and 1 integration test; no privileged package mutation or live Debian host test is performed."
+next_milestone = "Run isolated Debian stable CI for package operations and source discovery."
 
 # ---
