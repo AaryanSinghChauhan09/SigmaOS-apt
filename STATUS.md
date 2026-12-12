@@ -1,64 +1,32 @@
-# SigmaOS-apt — Status, Connections & AI Agent Development Rules
+# SigmaOS-apt — current status
 
-> **Last Inspected:** 2026-12-08 | **Component ID:** `sigmaos-apt` | **License:** `GPL-3.0-or-later`
+> Inspected: 2026-12-12 · License: GPL-3.0-or-later · Maturity: Alpha
 
-## 1. Current Working Status
+## Implementation
 
-- **Description:** Universal APT wrapper for SigmaOS. Reads system.toml [package_manager] and delegates to the system's apt-get while recording the installation in the SigmaOS solver DB. Supports apt-get install, remove, and search actions.
-- **Working State:** **Implemented & Tested**
-- **Component Metadata:** Name `sigmaos-apt` · Version `1.0.0` · Kind `package_manager` · Category `sigmaos`
-- **Declared Maturity:** `Stable` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No
-- **Test Evidence:** Wrapper scripts tested on target distro
-- **Next Milestone:** Integration with sigmaos-pm dispatcher
-- **Primary Language & Build:** `Rust` (`Cargo.toml`)
-- **Codebase Footprint:** 5 source file(s), 1029 non-empty LOC, 1 dedicated test file(s), Unit/Inline Tests: Yes
-- **Rust Safety Guard:** Yes (`#![forbid(unsafe_code)]` present)
-- **Cargo Crates:** `chrono`, `dirs`, `serde`, `serde_json`, `sigmaos_dpkg`, `thiserror`
-- **CI Workflows:** `rust-validation.yml`
-- **Git State:** Branch `main` · Remote `https://github.com/AaryanSinghChauhan09/SigmaOS-apt.git` · Last Commit: `2ae3c1f (2026-12-07) docs: add wiki/Home.md staging page` · Dirty Paths: 2
+- Rust library and CLI wrap host APT operations and track SigmaOS package state.
+- Supports install/remove/search/update/info/list/check/files/clean/upgrade/autoremove, local `.deb` inspection, and simulated operation parsing.
+- Read-only source discovery parses classic `.list` and deb822 `.sources` formats. Disabled deb822 stanzas are omitted; inline comments and case-insensitive field names are handled.
+- APT source discovery does not modify repositories or disable signature verification.
 
-## 2. Connection Status (SigmaOS Fleet Interconnectivity)
+## Connections
 
-- **Provides:** `package_manager`
-- **Consolidation / Suite Status:** Standalone (not part of a consolidated suite in `CONSOLIDATION.toml`)
-- **Fleet Control Plane (`SigmaOS`):** `tools-sigmaos.sh` Present · `AGENTS.md` Present · `COMPONENTS.toml` Registered
-- **GitHub Wiki Staging (`wiki/`):** Present & Clean
-- **Reverse Dependents (0):** None
-- **Declared Dependencies (0, 0 unresolved):**
-- None declared (`depends_on = []`).
+- Direct Rust dependency: `SigmaOS-dpkg` for local package archive and control metadata.
+- Fleet integration: SigmaOS registry and `tools-sigmaos.sh`.
+- Dedicated GitHub Wiki is uninitialized; [GITHUB-WIKI.md](GITHUB-WIKI.md) is the repository-hosted reference page.
 
-## 3. AI Agent Rules for Future Development
+## Verification and limits
 
-### 3.1 Core SigmaOS Engineering Rules (Mandatory)
+- `cargo test --offline`: 24 library tests and 1 integration test pass.
+- `cargo clippy --offline --all-targets --all-features -- -D warnings`, `cargo fmt --all -- --check`, offline build, shell syntax, and component dependency check pass.
+- No privileged package mutation or live Debian stable host test was run. APT compatibility is not yet validated across a Debian stable installation.
 
-- **No Demo & No Stub:** Every scaffold or placeholder must be upgraded to real, tested, production-ready code. Never leave `todo!()`, `unimplemented!()`, or dummy outputs.
-- **SigmaOS Identity Only:** Shipped code, comments, UI strings, and docs must carry SigmaOS identity only — never reference upstream/external project names in shipped code or UI.
-- **Verification Gate:** Before marking any change done:
-  - Enforce `#![forbid(unsafe_code)]` in crate root (`src/lib.rs` / `src/main.rs`).
-  - Run `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo build`, and `cargo test`.
-- **Testing Standard (AAA + FIRST):** Write Fast, Isolated, Repeatable, Self-Validating, Timely tests using Arrange-Act-Assert, including deterministic failure-path tests.
-- **Security & Git Hygiene:** Single `main` branch (feature branches only for tested work, merged after tests pass). Never commit secrets/keys/tokens; use env vars or SigmaOS secret manager. Maintain `GPL-3.0-or-later` licensing and SOLID/DRY/KISS/YAGNI principles.
-- **Registry Sync:** Keep `COMPONENT.toml` truthful and run `make verify` in `SigmaOS` when changing `[contract]` `provides` or `depends_on`.
+## Next work
 
-### 3.2 Domain-Specific Rules (Package Management, Build Systems & ISO/Installer)
+1. Run isolated CI against a real Debian stable image for installed-package queries, simulations, and source discovery.
+2. Validate all source file names and preserve supported deb822 fields before adding source write/edit operations.
+3. Reconcile saved SigmaOS package tracking with authoritative installed state after interruptions.
 
-Architectural and reliability patterns inspired by mature open-source components in this domain:
+## Agent rules
 
-- **Comparable Open-Source Inspirations:** pacman & libalpm (atomic package transactions & lockfiles); Nix & Cargo (reproducible, content-addressed build graphs); archiso & Calamares (live-ISO pipelines & defensive installers).
-
-- Guard all destructive disk/package operations behind explicit `--dry-run` / confirmation checks and transaction lockfiles.
-- Verify cryptographic signatures/checksums before extracting or installing artifacts; fail closed on mismatch.
-- Keep builds reproducible and chroot-clean without relying on host-mutable global state.
-- Validate shell pipelines with `bash -n`, `set -euo pipefail`, and QEMU/container smoke tests where applicable.
-
-## 4. Future Development Plan (Open-Source Inspired Roadmap)
-
-### 4.1 Immediate Actions (Stabilize & Verify)
-
-- [ ] Deliver declared next milestone: Integration with sigmaos-pm dispatcher.
-
-### 4.2 Architecture & Feature Roadmap (Package Management, Build Systems & ISO/Installer)
-
-1. Implement atomic, lockfile-guarded transactions with pre/post-transaction hooks and rollback snapshots (pacman/Nix pattern).
-2. Enforce cryptographic signature + SHA-256/BLAKE3 manifest verification across all build and install pipelines.
-3. Wire reproducible chroot/container builds and QEMU boot/install smoke tests into CI.
+Read `AGENTS.md`, `COMPONENT.toml`, and `GITHUB-WIKI.md` before changes. Keep mutations explicit and argument-based; fail closed on malformed inputs; test parser and command failures deterministically; never bypass APT signature checks by default. Update the changelog, component manifest, registry, and Wiki fallback together when API or dependency contracts change.
