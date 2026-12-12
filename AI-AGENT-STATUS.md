@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt
 - **Description:** SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
-- **Implementation:** Rust crate — 3 source file(s), ~1275 LOC
+- **Implementation:** Rust crate — 3 source file(s), ~1299 LOC
 - **Language:** rust · **Maturity:** Alpha
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** fix: match Debian APT source semantics (2026-12-12)
+- **Last commit:** ci: validate APT integration on Debian stable (2026-12-12)
 - **Working tree:** clean
 
 ## Connection status
