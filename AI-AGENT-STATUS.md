@@ -7,11 +7,11 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## Current working status
 
 - **Component:** SigmaOS-apt
-- **Description:** Universal APT wrapper for SigmaOS. Reads system.toml [package_manager] and delegates to the system's apt-get while recording the installation in the SigmaOS solver DB. Supports apt-get install, remove, and search actions.
-- **Implementation:** Rust crate — 3 source file(s), ~1218 LOC
-- **Language:** rust · **Maturity:** Stable
+- **Description:** SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
+- **Implementation:** Rust crate — 3 source file(s), ~1275 LOC
+- **Language:** rust · **Maturity:** Alpha
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** apt: add apt-get -s simulation parser (SimulatedPlan/SimStep) (2026-12-09)
+- **Last commit:** fix: match Debian APT source semantics (2026-12-12)
 - **Working tree:** clean
 
 ## Connection status
@@ -21,7 +21,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** package_manager
-- **Depends on:** —
+- **Depends on:** SigmaOS-dpkg
 
 ## AI agent rules for future development
 
