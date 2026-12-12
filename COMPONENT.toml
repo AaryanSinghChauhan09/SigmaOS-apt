@@ -22,7 +22,7 @@ depends_on = ["SigmaOS-dpkg"]
 
 [maturity]
 status = "Alpha"
-test_evidence = "Offline Cargo suite passes 24 library tests and 1 integration test; no privileged package mutation or live Debian host test is performed."
-next_milestone = "Run isolated Debian stable CI for package operations and source discovery."
+test_evidence = "Offline Cargo suite passes 25 library tests and 1 integration test; Debian stable CI exercises package query and source discovery without installing or removing packages."
+next_milestone = "Verify Debian stable CI for source discovery, installed-package listing, and package availability handling."
 
 # ---

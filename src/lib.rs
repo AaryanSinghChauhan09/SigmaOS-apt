@@ -56,6 +56,27 @@ pub struct AptManager {
     pub state_path: PathBuf,
 }
 
+fn check_program_available(program: &str) -> Result<(), AptError> {
+    let result = Command::new(program)
+        .arg("--version")
+        .output()
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                AptError::AptNotFound
+            } else {
+                AptError::Io(error)
+            }
+        })?;
+    if result.status.success() {
+        Ok(())
+    } else {
+        Err(AptError::CommandFailed(format!(
+            "{program} --version failed: {}",
+            String::from_utf8_lossy(&result.stderr)
+        )))
+    }
+}
+
 impl AptManager {
     /// Creates a new manager, loading state if present.
     pub fn new(state_path: PathBuf) -> Result<Self, AptError> {
@@ -98,11 +119,7 @@ impl AptManager {
 
     /// Checks if apt-get is available.
     pub fn check_apt_available(&self) -> Result<(), AptError> {
-        let result = Command::new("which").arg("apt-get").output()?;
-        if !result.status.success() {
-            return Err(AptError::AptNotFound);
-        }
-        Ok(())
+        check_program_available("apt-get")
     }
 
     /// Installs packages.
@@ -503,6 +520,13 @@ pub fn parse_simulation(text: &str) -> SimulatedPlan {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn missing_package_tool_returns_not_found_without_external_which() {
+        let error = check_program_available("/sigmaos-test-missing-apt-get").unwrap_err();
+
+        assert!(matches!(error, AptError::AptNotFound));
+    }
 
     #[test]
     fn test_manager_creation() {

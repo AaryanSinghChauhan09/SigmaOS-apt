@@ -6,7 +6,7 @@ The dedicated GitHub Wiki is not initialized, so this page is maintained in the 
 
 - Maturity: Alpha. The component provides a Rust APT wrapper, package metadata and `.deb` inspection, operation simulation parsing, and read-only source configuration inspection.
 - Source inspection supports classic `.list` and deb822 `.sources` files. Disabled deb822 stanzas are omitted; classic inline comments are removed; invalid source-type prefixes and invalid `Enabled` values fail validation.
-- CI covers 24 library tests and one integration test. It does not perform privileged package mutations or validate against a live Debian installation.
+- CI covers 25 library tests and one integration test, plus a Debian stable image job that lists installed packages and discovers configured sources without installing or removing packages. It does not perform privileged package mutations.
 
 ## Architecture and connections
 
@@ -28,6 +28,6 @@ The component uses SigmaOS-dpkg to inspect local package archives and delegates 
 
 ## Next gaps
 
-1. Add isolated CI on an actual Debian stable image for package query, simulation, and source discovery.
+1. Keep the Debian stable container job current and add read-only simulation checks for package operations.
 2. Add source filename validation and preserve all supported deb822 fields before exposing write/edit operations.
 3. Reconcile package-manager state tracking with the authoritative installed state so interrupted operations cannot leave stale local records.
