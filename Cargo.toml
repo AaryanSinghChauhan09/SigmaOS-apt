@@ -19,7 +19,7 @@ serde_json = "1.0"
 dirs = "5.0"
 chrono = { version = "0.4", features = ["serde"] }
 thiserror = "1.0"
-sigmaos_dpkg = { path = "../SigmaOS-dpkg" }
+sigmaos_dpkg = { git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg.git", rev = "2a8837f96629b76f0678b3a10347ddfca776ec1f" }
 
 [dev-dependencies]
 tempfile = "3"
