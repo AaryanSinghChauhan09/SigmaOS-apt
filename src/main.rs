@@ -1,3 +1,6 @@
+#![forbid(unsafe_code)]
+#![deny(clippy::all)]
+
 use sigmaos_apt::AptManager;
 use std::path::PathBuf;
 use std::process;
@@ -8,26 +11,34 @@ fn state_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/var/lib/sigmaos/apt.json"))
 }
 
+fn print_usage(prog: &str) {
+    println!("Usage: {prog} <command> [args]");
+    println!("Commands:");
+    println!("  install <package>...         Install packages");
+    println!("  install-local <file.deb>...  Install local .deb packages");
+    println!("  inspect <file.deb>           Show .deb control metadata");
+    println!("  remove <package>...          Remove packages");
+    println!("  search <query>               Search for packages");
+    println!("  update                       Update package lists");
+    println!("  info <package>               Show package info");
+    println!("  list [query]                 List installed packages");
+    println!("  check [package]              Check system consistency");
+    println!("  files <package>              List package files");
+    println!("  clean                        Clean package cache");
+    println!("  upgrade                      Upgrade system");
+    println!("  autoremove                   Remove unused dependencies");
+    println!("  sources [dir]                List configured apt sources (default /etc/apt)");
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
-        eprintln!("Usage: {} <command> [args]", args[0]);
-        eprintln!("Commands:");
-        eprintln!("  install <package>...   Install packages");
-        eprintln!("  install-local <file.deb>...  Install local .deb packages");
-        eprintln!("  inspect <file.deb>     Show .deb control metadata");
-        eprintln!("  remove <package>...    Remove packages");
-        eprintln!("  search <query>         Search for packages");
-        eprintln!("  update                 Update package lists");
-        eprintln!("  info <package>         Show package info");
-        eprintln!("  list [query]           List installed packages");
-        eprintln!("  check [package]        Check system consistency");
-        eprintln!("  files <package>        List package files");
-        eprintln!("  clean                  Clean package cache");
-        eprintln!("  upgrade                Upgrade system");
-        eprintln!("  autoremove             Remove unused dependencies");
-        eprintln!("  sources [dir]          List configured apt sources (default /etc/apt)");
+        print_usage(&args[0]);
         process::exit(1);
+    }
+    if matches!(args[1].as_str(), "-h" | "--help") {
+        print_usage(&args[0]);
+        return Ok(());
     }
 
     let mut mgr = AptManager::new(state_path())?;
