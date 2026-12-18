@@ -1,6 +1,6 @@
 # SigmaOS-apt
 
-APT package manager wrapper for SigmaOS (Debian/Ubuntu systems).
+APT package manager wrapper for SigmaOS.
 
 ## Features
 

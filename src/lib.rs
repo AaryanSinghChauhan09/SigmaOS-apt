@@ -23,7 +23,7 @@ pub enum AptError {
     Io(#[from] std::io::Error),
     #[error("Serialization error: {0}")]
     Serialization(#[from] serde_json::Error),
-    #[error("APT not found: is this a Debian/Ubuntu system?")]
+    #[error("APT not found in PATH")]
     AptNotFound,
     #[error("invalid .deb package: {0}")]
     InvalidDeb(#[from] sigmaos_dpkg::DebError),
