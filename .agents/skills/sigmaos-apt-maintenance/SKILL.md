@@ -1,6 +1,6 @@
 ---
 name: sigmaos-apt-maintenance
-description: Maintain SigmaOS-apt (sigmaos): SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
+description: "Maintain SigmaOS-apt (sigmaos): SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing."
 ---
 
 # SigmaOS-apt Maintenance & Parity Skill
