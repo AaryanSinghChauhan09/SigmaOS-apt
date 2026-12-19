@@ -1,50 +1,32 @@
-# SigmaOS-SigmaOS-apt Component Wiki
+# SigmaOS-apt Component Wiki
 
-## Overview
-SigmaOS-SigmaOS-apt provides Provides SigmaOS-apt support for the SigmaOS operating system for the SigmaOS operating system. It demonstrates the subsystem and integration within the SigmaOS ecosystem, following the principles of clear abstraction and deterministic initialization.
+SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing
 
-## Principles
-- Single Responsibility
-- SigmaOS-apt Abstraction
-- Fail-Fast on SigmaOS-apt Initialization Errors
-- Deterministic SigmaOS-apt Setup
-- Clear Abstraction Over SigmaOS-apt APIs
-- Composition over Inheritance for SigmaOS-apt extensions
+## Component contract
 
-## Architecture
-SigmaOS-SigmaOS-apt follows a SigmaOS-apt pattern:
-- **SigmaOS-apt Core**: Provides SigmaOS-apt support, SigmaOS-apt management, and SigmaOS-apt tracking
-- **Management**: Supports SigmaOS-apt management, SigmaOS-apt configuration, and SigmaOS-apt lifecycle
-- **Tracking**: Supports SigmaOS-apt status, SigmaOS-apt tracking, and SigmaOS-apt lifecycle
-- **Error Handling**: Fail-fast on invalid SigmaOS-apt configurations or unsupported SigmaOS-apt types
+- **Provides:** package_manager
+- **Depends on:** SigmaOS-dpkg
+- **Maturity:** Alpha
 
-## API
-The component provides the following public APIs:
--  - Manage a SigmaOS-apt by given configuration
--  - Register a SigmaOS-apt by given name
--  - Get SigmaOS-apt status and SigmaOS-apt availability
--  - Track SigmaOS-apt management and SigmaOS-apt tracking
-- Error types for SigmaOS-apt failure scenarios or unsupported SigmaOS-apt types
+## Engineering principles
 
-## Test Structure (Arrange-Act-ASSERT)
-All tests follow the AAA pattern:
-1. **Arrange**: Set up test environment with specific SigmaOS-apt configuration
-2. **Act**: Execute the code under test (SigmaOS-apt init, SigmaOS-apt management)
-3. **Assert**: Verify the expected SigmaOS-apt results
+SigmaOS components follow fleet-wide rules: single responsibility,
+fail-fast errors, secure defaults, SOLID/GRASP, DRY/KISS/YAGNI,
+AAA + FIRST testing, SigmaOS identity only, GPL-3.0-or-later, and
+`#![forbid(unsafe_code)]` outside kernel/driver modules.
 
-Example:
+## Development & verification
 
+- Run the build/test/lint gates documented in `AGENTS.md` and `README.md`
+  before committing (e.g. `cargo build`, `cargo test`,
+  `cargo clippy -- -D warnings`, `cargo fmt --check` for Rust crates).
+- Agents must read `.agents/skills/sigmaos-apt-maintenance/SKILL.md` before changing code, tests, manifests, or docs.
 
-## Development
-- Follows Rust best practices with 
-- SigmaOS-apt initialization is best-effort; gracefully degrades on unsupported configurations
-- Comprehensive error types for all SigmaOS-apt failure scenarios
-- Unit tests provided for SigmaOS-apt management and configuration
-- Integration tests for full SigmaOS-apt system with actual SigmaOS-apt integration
+## See Also
 
-## TODO
-- Add support for additional SigmaOS-apt types
-- Expand SigmaOS-apt capabilities (SigmaOS-apt features, SigmaOS-apt configurations, SigmaOS-apt tracking)
-- Add lifecycle features (SigmaOS-apt tracking, SigmaOS-apt lifecycle, SigmaOS-apt propagation)
-- Create integration tests with actual SigmaOS-apt systems and SigmaOS-apt integration
-- Implement SigmaOS-apt persistence and SigmaOS-apt state management
+- [Home](Home.md)
+- [SigmaOS connector](https://github.com/AaryanSinghChauhan09/SigmaOS) — fleet registry and hub
+
+---
+
+*This page summarizes registry metadata; implementation status is established from the component repository's source, CI, and release evidence.*
