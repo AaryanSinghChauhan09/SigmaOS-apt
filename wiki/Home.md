@@ -16,3 +16,7 @@ SigmaOS APT package-management API, CLI wrapper, and `deb822`/classic sources pa
 ## Roadmap
 
 - Expand `trixie` + `trixie-sigmaos` container verification for source discovery, installed-package listing, and availability checks.
+
+## Wiki
+
+- [GITHUB-WIKI.md](../GITHUB-WIKI.md) — in-repo wiki fallback (GitHub Wiki not initialized)
