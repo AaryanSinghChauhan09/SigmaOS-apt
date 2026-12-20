@@ -25,4 +25,8 @@ status = "Alpha"
 test_evidence = "Offline Cargo suite passes 25 library tests and 1 integration test; Debian stable CI exercises package query and source discovery without installing or removing packages."
 next_milestone = "Verify Debian stable CI for source discovery, installed-package listing, and package availability handling."
 
+[swap]
+category = "package-manager"
+variant = "SigmaOS-apt"
+
 # ---
