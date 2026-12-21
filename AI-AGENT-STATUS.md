@@ -11,8 +11,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust crate — 3 source file(s), ~1310 LOC
 - **Language:** rust · **Maturity:** Alpha
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs: regenerate agent skill with debian domain rules (2026-12-20)
-- **Working tree:** 1 uncommitted change(s)
+- **Last commit:** docs(readme): add install-local/inspect CLI commands to usage (2026-12-20)
+- **Working tree:** clean
 
 ## Connection status
 
