@@ -19,18 +19,18 @@ Use this skill whenever modifying `SigmaOS-apt` code, tests, manifests, or docum
 | **Category** | Package Management |
 | **Language** | unknown |
 | **License** | GPL-3.0-or-later |
-| **Tier** | Not recorded |
+| **Tier** | Not declared in COMPONENT.toml |
 | **Provides** | "package_manager" |
 | **Depends on** | "SigmaOS-dpkg" |
 
 ## 2. Current Status
 
-- **Working State:** Not recorded
-- **Maturity:** Not recorded
-- **Test Evidence:** Not recorded
-- **Next Milestone:** Not recorded
-- **CI Workflows:** Not recorded
-- **Git State:** Not recorded
+- **Working State:** Implemented — apt CLI/library present; faithful-port audit pending
+- **Maturity:** Functional; pre-parity-audit
+- **Test Evidence:** 27 cargo tests; differential parity vs installed apt reference tooling not yet audited (tracked in wiki REMAINING_WORK.md)
+- **Next Milestone:** Audit/differential-verify against the installed apt-family reference, then port gaps
+- **CI Workflows:** .github/workflows/ci.yml
+- **Git State:** `main` @ 7668f08 clean, pushed
 
 ## 3. Rules & Guidelines
 
