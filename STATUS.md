@@ -30,3 +30,16 @@
 ## Agent rules
 
 Read `AGENTS.md`, `COMPONENT.toml`, and `GITHUB-WIKI.md` before changes. Keep mutations explicit and argument-based; fail closed on malformed inputs; test parser and command failures deterministically; never bypass APT signature checks by default. Update the changelog, component manifest, registry, and Wiki fallback together when API or dependency contracts change.
+
+<!-- sigmaos-whats-next:begin -->
+
+## What's next
+
+- **Declared maturity:** `Alpha`
+- **Next milestone:** Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
+- **Test evidence:** Offline Cargo suite passes 25 library tests and 1 integration test; Debian stable CI exercises package query and source discovery without installing or removing packages.
+- Declared next milestone: Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
+<!-- sigmaos-whats-next:end -->
