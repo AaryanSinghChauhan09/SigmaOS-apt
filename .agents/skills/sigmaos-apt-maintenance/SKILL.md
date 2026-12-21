@@ -19,7 +19,7 @@ Use this skill whenever modifying `SigmaOS-apt` code, tests, manifests, or docum
 | **Category** | Package Management |
 | **Language** | unknown |
 | **License** | GPL-3.0-or-later |
-| **Tier** | Not recorded |
+| **Tier** | Not declared in COMPONENT.toml |
 | **Provides** | "package_manager" |
 | **Depends on** | "SigmaOS-dpkg" |
 
