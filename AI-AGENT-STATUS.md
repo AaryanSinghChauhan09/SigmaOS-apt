@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt
 - **Description:** SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
-- **Implementation:** Rust crate — 3 source file(s), ~1310 LOC
+- **Implementation:** Rust — 4 source file(s), ~1378 LOC + 1 shell script(s), ~78 LOC
 - **Language:** rust · **Maturity:** Alpha
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs(readme): add install-local/inspect CLI commands to usage (2026-12-20)
+- **Last commit:** docs(skill): fill maintenance status fields (2026-12-21)
 - **Working tree:** clean
 
 ## Connection status
