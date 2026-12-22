@@ -4,7 +4,7 @@ SigmaOS package-management API for APT operations, package metadata, local packa
 
 ## Component contract
 
-- **Provides:** package_manager
+- **Provides:** `package_manager`
 - **Depends on:** SigmaOS-dpkg
 - **Maturity:** Alpha
 
