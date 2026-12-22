@@ -39,6 +39,6 @@ The source reader preserves source-specific options where represented by the pub
 
 ## See Also
 
-- [SigmaOS-dnf](https://github.com/AaryanSinghChauhan09/SigmaOS-dnf)
-- [SigmaOS-pacman](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman)
-- [SigmaOS-xbps](https://github.com/AaryanSinghChauhan09/SigmaOS-xbps)
+- [SigmaOS-dnf](https://github.com/AaryanSinghChauhan09/SigmaOS-dnf) — Universal DNF wrapper for SigmaOS. Delegates to the system's dnf/yum while tracking installs in the SigmaOS solver DB. Supports install, remove, and search actions. Reads /etc/os-release to select the correct Fedora / RHEL / CentOS mirrors.
+- [SigmaOS-pacman](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman) — Universal Pacman wrapper for SigmaOS. Delegates to the system's pacman while tracking installs in the SigmaOS solver DB. Supports install, remove, and search actions. Generates /etc/pacman.d/sigmaos.conf with core/extra mirrors if needed.
+- [SigmaOS-xbps](https://github.com/AaryanSinghChauhan09/SigmaOS-xbps) — Void Linux xbps wrapper for SigmaOS. Delegates to the system's xbps‑install / xbps‑remove while tracking installs in the SigmaOS solver DB. Supports install, remove, and search actions.
