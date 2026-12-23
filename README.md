@@ -37,6 +37,12 @@ sigmaos-apt sources [apt-config-directory]
 
 The source reader preserves source-specific options where represented by the public API. It does not add repositories or bypass APT signature verification.
 
+## What's next
+
+- Declared next milestone: Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
 ## See Also
 
 - [SigmaOS-dnf](https://github.com/AaryanSinghChauhan09/SigmaOS-dnf) — Universal DNF wrapper for SigmaOS. Delegates to the system's dnf/yum while tracking installs in the SigmaOS solver DB. Supports install, remove, and search actions. Reads /etc/os-release to select the correct Fedora / RHEL / CentOS mirrors.
