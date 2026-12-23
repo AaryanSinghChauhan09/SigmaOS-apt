@@ -3,7 +3,7 @@
 # ---
 
 [component]
-name = "sigmaos-apt"
+name = "SigmaOS-apt"
 kind = "package_manager"
 version = "0.1.0"
 format = "source"
