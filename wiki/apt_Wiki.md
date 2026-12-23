@@ -22,6 +22,22 @@ AAA + FIRST testing, SigmaOS identity only, GPL-3.0-or-later, and
   `cargo clippy -- -D warnings`, `cargo fmt --check` for Rust crates).
 - Agents must read `.agents/skills/sigmaos-apt-maintenance/SKILL.md` before changing code, tests, manifests, or docs.
 
+## Debian-Track Readiness (Debian/Mint-style stability)
+
+On the Debian track, `sigmaos-apt` wraps host APT operations (never bypasses signature checks):
+
+- [ ] Signed `.deb` publish into `trixie-sigmaos` via `SigmaOS-pkgs-deb/scripts/publish-deb.sh` (maintainer GPG key `SIGMAOS_DEB_SIGN_KEY` from CI secrets).
+- [ ] Repo served over HTTPS at `SIGMAOS_DEB_REPO_URL`; referenced when building the Debian live image.
+- [ ] Installed-system verification on clean trixie: `apt install sigmaos-apt`; `piuparts` install/upgrade and `autopkgtest` smoke green in CI.
+- [ ] Verify read-only source discovery and installed-package listing against Debian stable point releases; bump `COMPONENT.toml` `next_milestone` when a gate flips.
+
+## Maintenance & R&D (Debian-like stability)
+
+- Track Debian `apt` stable releases and backport safe read-only discovery semantics compatible with SigmaOS identity.
+- Maintain a compatibility matrix: every `sigmaos-apt` subcommand vs. Debian `apt` reference behavior, with exit-code fidelity notes.
+- Regression watch: run discovery tests on every Debian point release in CI; record results in `wiki/Regression-matrix.md`.
+- Research: atomic package-state tracking with write-ahead staging for interruption-safe updates.
+
 ## See Also
 
 - [Home](Home.md)
