@@ -27,6 +27,22 @@
 2. Validate all source file names and preserve supported deb822 fields before adding source write/edit operations.
 3. Reconcile saved SigmaOS package tracking with authoritative installed state after interruptions.
 
+### Debian-Track Readiness (Debian/Mint-style stability)
+
+This component wraps host APT operations on the Debian track:
+
+1. **Signed publish** — `.deb` packages built by `scripts/build-deb.sh` must be ingested into the `trixie-sigmaos` reprepro suite via `SigmaOS-pkgs-deb/scripts/publish-deb.sh`, signed with a maintainer-held GPG signing key (`SIGMAOS_DEB_SIGN_KEY` from CI secrets, never committed).
+2. **Repo hosting** — the suite served over HTTPS and referenced via `SIGMAOS_DEB_REPO_URL` when building the Debian live image.
+3. **Installed-system verification** — `apt install sigmaos-apt` on a clean trixie system; `piuparts` install/upgrade and `autopkgtest` smoke (`--help`, exit codes) green in CI.
+4. **Parity upkeep** — verify `sigmaos-apt` read-only source discovery and installed-package listing against Debian stable point releases; bump `COMPONENT.toml` `next_milestone` when a gate flips.
+
+### Maintenance & R&D (Debian-like stability)
+
+- Track Debian `apt` stable releases and backport safe read-only discovery semantics compatible with SigmaOS identity.
+- Maintain a compatibility matrix: every `sigmaos-apt` subcommand vs. Debian `apt` reference behavior, with exit-code fidelity notes.
+- Regression watch: run discovery tests on every Debian point release in CI; record results in `wiki/Regression-matrix.md`.
+- Research: atomic package-state tracking with write-ahead staging for interruption-safe updates.
+
 ## Agent rules
 
 Read `AGENTS.md`, `COMPONENT.toml`, and `GITHUB-WIKI.md` before changes. Keep mutations explicit and argument-based; fail closed on malformed inputs; test parser and command failures deterministically; never bypass APT signature checks by default. Update the changelog, component manifest, registry, and Wiki fallback together when API or dependency contracts change.
