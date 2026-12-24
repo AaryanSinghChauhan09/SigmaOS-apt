@@ -122,3 +122,7 @@ jobs:
           source_output=$(cargo run --locked --quiet --bin sigmaos-apt -- sources)
           printf '%s\n' "$source_output"
           printf '%s\n' "$source_output" | grep -Eq '^[1-9][0-9]* source\(s\) configured$'
+          policy_output=$(cargo run --locked --quiet --bin sigmaos-apt -- policy bash)
+          printf '%s\n' "$policy_output"
+          printf '%s\n' "$policy_output" | grep -q 'Candidate: [0-9]'
+          printf '%s\n' "$policy_output" | grep -q 'Installed: [0-9]'

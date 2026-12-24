@@ -52,9 +52,9 @@ Read `AGENTS.md`, `COMPONENT.toml`, and `GITHUB-WIKI.md` before changes. Keep mu
 ## What's next
 
 - **Declared maturity:** `Alpha`
-- **Next milestone:** Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
+- **Next milestone:** Debian stable CI now exercises list/sources/policy (source discovery, installed-package listing, package availability); sustain across point releases, then promote to Stable.
 - **Test evidence:** Offline Cargo suite passes 25 library tests and 1 integration test; Debian stable CI exercises package query and source discovery without installing or removing packages.
-- Declared next milestone: Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
+- Declared next milestone: Debian stable CI now exercises list/sources/policy (source discovery, installed-package listing, package availability); sustain across point releases, then promote to Stable.
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 

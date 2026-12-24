@@ -24,7 +24,7 @@ depends_on = ["SigmaOS-dpkg"]
 [maturity]
 status = "Beta"
 test_evidence = "cargo test: 27 lib + 2 integration AAA tests incl. apt-cache policy parsing with origin-line filtering; clippy/fmt clean; Debian stable CI exercises query/source discovery"
-next_milestone = "Verify Debian stable CI for source discovery, installed-package listing, and package availability handling."
+next_milestone = "Sustain Debian stable CI across point releases; promote to Stable."
 
 [swap]
 category = "package-manager"
