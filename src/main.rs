@@ -123,6 +123,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let output = mgr.check(query)?;
             print!("{}", output);
         }
+        "policy" => {
+            if args.len() < 3 {
+                eprintln!("Usage: {} policy <package>", args[0]);
+                process::exit(1);
+            }
+            let info = mgr.policy(&args[2])?;
+            println!("{}:", info.package);
+            println!(
+                "  Installed: {}",
+                info.installed.as_deref().unwrap_or("(none)")
+            );
+            println!(
+                "  Candidate: {}",
+                info.candidate.as_deref().unwrap_or("(none)")
+            );
+            for v in &info.versions {
+                println!("  {} {}", v.version, v.priority.as_deref().unwrap_or(""));
+            }
+        }
         "files" => {
             if args.len() < 3 {
                 eprintln!("Usage: {} files <package>", args[0]);

@@ -22,8 +22,8 @@ provides = ["package_manager"]
 depends_on = ["SigmaOS-dpkg"]
 
 [maturity]
-status = "Alpha"
-test_evidence = "Offline Cargo suite passes 25 library tests and 1 integration test; Debian stable CI exercises package query and source discovery without installing or removing packages."
+status = "Beta"
+test_evidence = "cargo test: 27 lib + 2 integration AAA tests incl. apt-cache policy parsing with origin-line filtering; clippy/fmt clean; Debian stable CI exercises query/source discovery"
 next_milestone = "Verify Debian stable CI for source discovery, installed-package listing, and package availability handling."
 
 [swap]

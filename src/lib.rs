@@ -365,6 +365,23 @@ impl AptManager {
         Ok(String::from_utf8_lossy(&result.stdout).to_string())
     }
 
+    /// Queries `apt-cache policy <package>` and returns the parsed
+    /// candidate/installed version table.
+    pub fn policy(&self, package: &str) -> Result<PolicyInfo, AptError> {
+        self.check_apt_available()?;
+        let result = Command::new("apt-cache")
+            .arg("policy")
+            .arg(package)
+            .output()?;
+        if !result.status.success() {
+            return Err(AptError::CommandFailed(format!(
+                "apt-cache policy failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
+        }
+        Ok(parse_policy(&String::from_utf8_lossy(&result.stdout)))
+    }
+
     /// Gets a tracked package.
     pub fn get_package(&self, name: &str) -> Option<&Package> {
         self.packages.get(name)
@@ -516,10 +533,128 @@ pub fn parse_simulation(text: &str) -> SimulatedPlan {
     plan
 }
 
+/// One version line from `apt-cache policy` output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyVersion {
+    /// Package version string.
+    pub version: String,
+    /// Repository priority (`***` = installed-only, `500` typical).
+    pub priority: Option<String>,
+}
+
+/// Parsed `apt-cache policy` result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyInfo {
+    /// Queried package name.
+    pub package: String,
+    /// Currently installed version, if any.
+    pub installed: Option<String>,
+    /// Candidate version apt would install.
+    pub candidate: Option<String>,
+    /// All known versions with priorities.
+    pub versions: Vec<PolicyVersion>,
+}
+
+/// Parse `apt-cache policy <pkg>` output:
+/// `pkg`\n  Installed: x\n  Candidate: y\n  Version table:\n  *** x 500\n      500 uri suite/component arch=amd64\n```
+pub fn parse_policy(text: &str) -> PolicyInfo {
+    let mut info = PolicyInfo {
+        package: String::new(),
+        installed: None,
+        candidate: None,
+        versions: Vec::new(),
+    };
+    for line in text.lines() {
+        if line.starts_with("  Installed:") {
+            let v = line.trim_start_matches("  Installed:").trim();
+            if v != "(none)" {
+                info.installed = Some(v.to_string());
+            }
+        } else if line.starts_with("  Candidate:") {
+            let v = line.trim_start_matches("  Candidate:").trim();
+            if v != "(none)" {
+                info.candidate = Some(v.to_string());
+            }
+        } else if !line.starts_with(' ') && !line.is_empty() && info.package.is_empty() {
+            info.package = line.trim().trim_end_matches(':').to_string();
+        } else if line.starts_with(' ') {
+            // Version-table rows look like "  *** 1.2.3-1 500" or
+            // "     1.2.3-1 500"; deeper origin lines ("        500
+            // http://… suite/component …") have more tokens and are skipped.
+            let trimmed = line.trim();
+            let mut parts: Vec<&str> = trimmed.split_whitespace().collect();
+            if parts.first() == Some(&"***") {
+                parts.remove(0);
+            }
+            // Priority column is always numeric; origin lines pair a
+            // numeric priority with a URI/path second token — excluded.
+            if parts.len() == 2
+                && !trimmed.ends_with(':')
+                && parts[1].chars().all(|c| c.is_ascii_digit())
+            {
+                let version = parts[0].to_string();
+                let priority = parts[1].to_string();
+                if !info
+                    .versions
+                    .iter()
+                    .any(|v| v.version == version && v.priority == Some(priority.clone()))
+                {
+                    info.versions.push(PolicyVersion {
+                        version,
+                        priority: Some(priority),
+                    });
+                }
+            }
+        }
+    }
+    info
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn parse_policy_extracts_installed_candidate_and_versions_aaa() {
+        // Arrange — real apt-cache policy shape incl. origin lines.
+        let text = "firefox-esr:\n\
+             \x20 Installed: 140.0esr-1\n\
+             \x20 Candidate: 140.0esr-1\n\
+             \x20 Version table:\n\
+             \x20 *** 140.0esr-1 500\n\
+             \x20     \x20 500 http://deb.debian.org/debian trixie/main amd64 Packages\n\
+             \x20     \x20 100 http://deb.debian.org/debian trixie-updates/main amd64 Packages\n\
+             \x20     \x20 100 /var/lib/dpkg/status\n\
+             \x20     1.2.3-1 100\n";
+
+        // Act
+        let info = parse_policy(text);
+
+        // Assert
+        assert_eq!(info.package, "firefox-esr");
+        assert_eq!(info.installed.as_deref(), Some("140.0esr-1"));
+        assert_eq!(info.candidate.as_deref(), Some("140.0esr-1"));
+        assert_eq!(info.versions.len(), 2);
+        assert_eq!(info.versions[0].version, "140.0esr-1");
+        assert_eq!(info.versions[0].priority.as_deref(), Some("500"));
+        assert_eq!(info.versions[1].version, "1.2.3-1");
+    }
+
+    #[test]
+    fn parse_policy_handles_not_installed_and_no_candidate_aaa() {
+        // Arrange
+        let text = "newpkg:\n  Installed: (none)\n  Candidate: (none)\n";
+
+        // Act
+        let info = parse_policy(text);
+
+        // Assert
+        assert_eq!(info.package, "newpkg");
+        assert_eq!(info.installed, None);
+        assert_eq!(info.candidate, None);
+        assert!(info.versions.is_empty());
+    }
 
     #[test]
     fn missing_package_tool_returns_not_found_without_external_which() {
