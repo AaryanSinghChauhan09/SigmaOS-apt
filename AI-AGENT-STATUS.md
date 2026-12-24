@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt
 - **Description:** Package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
-- **Implementation:** Rust — 4 source file(s), ~1378 LOC + 1 shell script(s), ~78 LOC
-- **Language:** rust · **Maturity:** Alpha
+- **Implementation:** Rust — 4 source file(s), ~1532 LOC + 1 shell script(s), ~78 LOC
+- **Language:** rust · **Maturity:** Beta
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** chore(manifest): backfill language field (2026-12-23)
+- **Last commit:** skills: add 10-distro parity benchmarks (2026-12-24)
 - **Working tree:** clean
 
 ## Connection status
@@ -25,10 +25,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 ## What's next
 
-- **Declared maturity:** `Alpha`
-- **Next milestone:** Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
-- **Test evidence:** Offline Cargo suite passes 25 library tests and 1 integration test; Debian stable CI exercises package query and source discovery without installing or removing packages.
-- Declared next milestone: Verify Debian stable CI for source discovery, installed-package listing, and package availability handling.
+- **Declared maturity:** `Beta`
+- **Next milestone:** Sustain Debian stable CI across point releases; promote to Stable.
+- **Test evidence:** cargo test: 27 lib + 2 integration AAA tests incl. apt-cache policy parsing with origin-line filtering; clippy/fmt clean; Debian stable CI exercises query/source discovery
+- Declared next milestone: Sustain Debian stable CI across point releases; promote to Stable.
 - Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
