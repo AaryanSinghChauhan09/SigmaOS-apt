@@ -7,7 +7,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## Current working status
 
 - **Component:** SigmaOS-apt
-- **Description:** SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
+- **Description:** Package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing.
 - **Implementation:** Rust — 4 source file(s), ~1378 LOC + 1 shell script(s), ~78 LOC
 - **Language:** rust · **Maturity:** Alpha
 - **Tests:** `tests/` present · **CI workflows:** 1

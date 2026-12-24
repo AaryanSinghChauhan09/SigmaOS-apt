@@ -13,7 +13,7 @@ Use this skill whenever modifying `SigmaOS-apt` code, tests, manifests, or docum
 |-------|-------|
 | **Name** | `SigmaOS-apt` |
 | **Kebab** | `apt` |
-| **Description** | SigmaOS package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing. |
+| **Description** | Package-management API for APT operations, package metadata, local package inspection, and classic plus deb822 source configuration parsing. |
 | **Version** | 1.0.0 |
 | **Kind** | package_manager |
 | **Category** | Package Management |
