@@ -25,13 +25,12 @@ Use this skill whenever modifying `SigmaOS-apt` code, tests, manifests, or docum
 
 ## 2. Current Status
 
-- **Working State:** Implemented — apt CLI/library present; faithful-port audit pending
-- **Maturity:** Functional; pre-parity-audit
-- **Test Evidence:** 27 cargo tests; differential parity vs installed apt reference tooling not yet audited (tracked in wiki REMAINING_WORK.md)
-- **Next Milestone:** Audit/differential-verify against the installed apt-family reference, then port gaps
+- **Working State:** Implemented — apt CLI/library present; pkgcache decode/query ports landed
+- **Maturity:** Beta
+- **Test Evidence:** 27 lib + 2 integration AAA tests; fmt/clippy clean; Debian stable CI
+- **Next Milestone:** sustain Debian stable CI; promote to Stable
 - **CI Workflows:** .github/workflows/ci.yml
-- **Git State:** `main` @ 7668f08 clean, pushed
-
+- **Git State:** `main` clean, pushed
 ## 3. Rules & Guidelines
 
 ### 3.1 Non-Negotiable Directives (all SigmaOS repos)
