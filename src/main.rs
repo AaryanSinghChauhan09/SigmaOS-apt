@@ -40,6 +40,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         print_usage(&args[0]);
         return Ok(());
     }
+    if matches!(args[1].as_str(), "-V" | "--version") {
+        println!("sigmaos-apt {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
 
     let mut mgr = AptManager::new(state_path())?;
 
