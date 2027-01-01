@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: Package-management API for APT operations, package metadata, local package inspection, and classic plus deb822
- Package-management API for APT operations, package metadata, local package inspection, and classic plus deb822
+ SigmaOS component: Package-management API for APT operations, package metadata, local package inspection, and classic plus deb822
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
